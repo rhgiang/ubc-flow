@@ -23,6 +23,13 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Only the course-wide fields the comparison reads, so the course page can
+ *  open it without building a whole CourseDetail. */
+export type GradeCompareCourse = Pick<
+  CourseDetail,
+  'code' | 'courseAverage' | 'grades' | 'historicalByTerm'
+>;
+
 function pct(v: number | null): string {
   return v !== null ? `${v.toFixed(1)}%` : '—';
 }
@@ -41,7 +48,7 @@ export default function GradeComparisonOverlay({
   grades,
   onClose,
 }: {
-  detail: CourseDetail;
+  detail: GradeCompareCourse;
   instructorName: string;
   grades: InstructorGradeHistory;
   onClose: () => void;

@@ -1,18 +1,14 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import GradeChart from '@/components/GradeChart';
 import HistoricalGradesTimeline from '@/components/HistoricalGradesTimeline';
 import RequirementTree from '@/components/RequirementTree';
-import GradeComparisonOverlay, {
-  formatDelta,
-} from '@/components/schedule/course-info/GradeComparisonOverlay';
+import ProfessorGradeList from '@/components/ProfessorGradeList';
 import SectionStatus from '@/components/schedule/SectionStatus';
 import type {
   CourseDetail,
   CourseSectionDetail,
-  InstructorGradeHistory,
   InstructorRatingSummary,
 } from '@/lib/course-detail';
 import type { SectionHit } from '@/lib/search';
@@ -57,45 +53,6 @@ function ratingLine(r: InstructorRatingSummary): string {
   return parts.join(' · ');
 }
 
-/**
- * "86.5% avg · +5.7% vs course · 3 terms, 740 students".
- *
- * An average GRADE from UBC's published distributions - deliberately not
- * framed as a rating. The delta is what makes it readable: an 86.5% means
- * little until you know the course itself averages 80.8%, and it opens the
- * side-by-side comparison that shows where the difference comes from.
- */
-function GradeLine({
-  g,
-  courseAverage,
-  onCompare,
-}: {
-  g: InstructorGradeHistory;
-  courseAverage: number | null;
-  onCompare: () => void;
-}) {
-  return (
-    <>
-      {g.average.toFixed(1)}% avg
-      {courseAverage !== null && (
-        <>
-          {' · '}
-          <button
-            type="button"
-            onClick={onCompare}
-            className="underline decoration-dotted underline-offset-2 hover:text-brand-accent"
-          >
-            {formatDelta(g.average, courseAverage)} vs course
-          </button>
-        </>
-      )}
-      {' · '}
-      {g.offerings} term{g.offerings === 1 ? '' : 's'}, {g.students} student
-      {g.students === 1 ? '' : 's'}
-    </>
-  );
-}
-
 /** "DMP 310, HENN 202" - de-duplicated, since a section's meetings often repeat a room. */
 function locationLabel(s: CourseSectionDetail): string | null {
   const places = [
@@ -122,11 +79,6 @@ export default function CourseInfoContent({
   onAddSection?: (hit: SectionHit) => void;
   onRemoveSection?: (sectionId: string) => void;
 }) {
-  const [compare, setCompare] = useState<{
-    name: string;
-    grades: InstructorGradeHistory;
-  } | null>(null);
-
   // The student's section leads the list; everyone else keeps their order.
   const sections = highlightSectionCode
     ? [
@@ -134,6 +86,13 @@ export default function CourseInfoContent({
         ...detail.sections.filter((s) => s.sectionCode !== highlightSectionCode),
       ]
     : detail.sections;
+
+  // One row per professor, however many sections they teach.
+  const professors = [
+    ...new Map(
+      detail.sections.flatMap((s) => s.instructors).map((i) => [i.slug, i] as const),
+    ).values(),
+  ];
 
   return (
     <>
@@ -192,11 +151,8 @@ export default function CourseInfoContent({
                     {s.instructors.length > 0 && (
                       <ul className="mt-0.5 space-y-0.5">
                         {s.instructors.map((i) => (
-                          // Two lines, grades above reviews: the grade history
-                          // is UBC's own published data covering hundreds of
-                          // students, while a rating is often one or two
-                          // self-selected reviews, so the sturdier number
-                          // leads and carries the brighter colour.
+                          // Grade averages live once, in "Professors this
+                          // term" under Grades, not repeated per section.
                           <li key={i.slug} className="text-xs">
                             <p>
                               <Link
@@ -215,42 +171,9 @@ export default function CourseInfoContent({
                               >
                                 ↗
                               </a>
-                              {i.grades ? (
-                                <span
-                                  className="ml-1.5 text-text-secondary"
-                                  title={
-                                    i.grades.coTaught
-                                      ? 'Average grade in this course. Some offerings were co-taught, so the figure is shared with another instructor.'
-                                      : 'Average grade students received in this course under this instructor'
-                                  }
-                                >
-                                  <GradeLine
-                                    g={i.grades}
-                                    courseAverage={detail.courseAverage}
-                                    onCompare={() =>
-                                      setCompare({ name: i.name, grades: i.grades! })
-                                    }
-                                  />
-                                  {i.grades.coTaught && ' *'}
-                                </span>
-                              ) : (
-                                // Said out loud rather than left blank: an
-                                // empty space here reads as a broken feature,
-                                // when it actually means UBC has published no
-                                // grades for this pairing - usually a
-                                // first-time offering for that instructor.
-                                <span
-                                  className="ml-1.5 text-text-tertiary"
-                                  title="UBC has published no grades for this instructor in this course yet. Often a first-time offering. Their record in other courses is on their professor page."
-                                >
-                                  No grades for this course yet
-                                </span>
-                              )}
                             </p>
-                            {/* No "no reviews yet" counterpart: the line above
-                                now always speaks, so a missing second line
-                                already means "no reviews" without repeating it
-                                under all 20-odd sections. */}
+                            {/* No "no reviews yet" counterpart: repeating it
+                                under all 20-odd sections says nothing. */}
                             {i.rating && (
                               <p className="text-text-tertiary">{ratingLine(i.rating)}</p>
                             )}
@@ -284,6 +207,11 @@ export default function CourseInfoContent({
 
       <section className="mt-6">
         <h3 className="text-sm font-semibold text-foreground">Grades</h3>
+        {detail.grades.sectionCount > 0 && professors.length > 0 && (
+          <div className="mb-4 mt-2">
+            <ProfessorGradeList heading="Professors this term" rows={professors} course={detail} />
+          </div>
+        )}
         {detail.grades.sectionCount === 0 ? (
           <p className="mt-2 text-sm text-text-secondary">No grade data for this course yet.</p>
         ) : (
@@ -361,14 +289,6 @@ export default function CourseInfoContent({
         </section>
       )}
 
-      {compare && (
-        <GradeComparisonOverlay
-          detail={detail}
-          instructorName={compare.name}
-          grades={compare.grades}
-          onClose={() => setCompare(null)}
-        />
-      )}
     </>
   );
 }

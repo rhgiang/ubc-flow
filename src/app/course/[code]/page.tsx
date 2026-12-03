@@ -26,6 +26,8 @@ import HistoricalGradesTimeline from '@/components/HistoricalGradesTimeline';
 import { buildCourseGradeHistory } from '@/grades/history';
 import { isUpcomingTerm } from '@/schedule/terms';
 import type { Requirement } from '@/prereqs/parse';
+import { loadInstructorGradeHistories } from '@/lib/course-detail';
+import ProfessorGradeList, { type ProfessorGradeRow } from '@/components/ProfessorGradeList';
 
 const GRADE_DATA_SOURCE = 'https://github.com/DonneyF/ubc-pair-grade-data';
 
@@ -155,7 +157,16 @@ async function loadCourseData(subjectCode: string, number: string) {
     }),
   ]);
 
-  const [realTerms, reviewedInstructors] = await Promise.all([
+  // Who teaches the upcoming sections, for "Professors this term".
+  const upcomingInstructorIds = [
+    ...new Set(
+      course.sections
+        .filter((s) => isUpcomingTerm(s.term))
+        .flatMap((s) => s.instructors.map((si) => si.instructorId)),
+    ),
+  ];
+
+  const [realTerms, reviewedInstructors, instructorGrades] = await Promise.all([
     db.term.findMany({
       where: { id: { in: [...new Set(gradeRows.map((r) => r.termId))] } },
       select: { id: true, year: true, session: true },
@@ -168,6 +179,7 @@ async function loadCourseData(subjectCode: string, number: string) {
           select: { id: true, name: true, slug: true },
         })
       : [],
+    loadInstructorGradeHistories(course.id, upcomingInstructorIds),
   ]);
 
   return {
@@ -178,6 +190,8 @@ async function loadCourseData(subjectCode: string, number: string) {
     leadsToEdges,
     instructorReviews: instructorReviewRows.map((r) => ({ ...r, createdAt: r.createdAt.getTime() })),
     reviewedInstructors,
+    // Entries, not a Map: the cache round-trips through JSON.
+    instructorGrades: [...instructorGrades],
   };
 }
 
@@ -230,6 +244,7 @@ export default async function CoursePage({ params }: { params: Promise<{ code: s
     leadsToEdges,
     instructorReviews,
     reviewedInstructors,
+    instructorGrades,
   } = data;
 
   const stats = aggregateCourseReviews(reviews);
@@ -247,6 +262,29 @@ export default async function CoursePage({ params }: { params: Promise<{ code: s
     gradeRows,
     new Map(realTerms.map((t) => [t.id, { year: t.year, session: t.session }])),
   );
+
+  // One row per professor teaching an upcoming section. Rows name their
+  // terms only when the course runs in more than one (W1 and W2, say).
+  const gradesByInstructor = new Map(instructorGrades);
+  const upcomingSections = course.sections.filter((s) => isUpcomingTerm(s.term));
+  const upcomingTermNames = new Set(upcomingSections.map((s) => s.term.name));
+  const professorRows = new Map<string, ProfessorGradeRow & { terms: Set<string> }>();
+  for (const s of upcomingSections) {
+    for (const si of s.instructors) {
+      const row = professorRows.get(si.instructorId) ?? {
+        name: si.instructor.name,
+        slug: si.instructor.slug,
+        grades: gradesByInstructor.get(si.instructorId) ?? null,
+        terms: new Set<string>(),
+      };
+      row.terms.add(s.term.name);
+      professorRows.set(si.instructorId, row);
+    }
+  }
+  const professors: ProfessorGradeRow[] = [...professorRows.values()].map(({ terms, ...r }) => ({
+    ...r,
+    note: upcomingTermNames.size > 1 ? [...terms].join(', ') : undefined,
+  }));
 
   const leadsTo = leadsToEdges.map((e) => ({
     code: `${e.course.subject.code} ${e.course.number}`,
@@ -493,6 +531,21 @@ export default async function CoursePage({ params }: { params: Promise<{ code: s
             </a>
             .
           </p>
+
+          {professors.length > 0 && (
+            <div className="mt-6">
+              <ProfessorGradeList
+                heading={upcomingTermNames.size > 1 ? 'Professors this year' : 'Professors this term'}
+                rows={professors}
+                course={{
+                  code: `${course.subject.code} ${course.number}`,
+                  courseAverage: grades.average,
+                  grades,
+                  historicalByTerm: history.terms,
+                }}
+              />
+            </div>
+          )}
         </>
       )}
 

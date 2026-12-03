@@ -147,63 +147,7 @@ export async function loadCourseDetail(
     };
   };
 
-  // GradeDistributionInstructor links each distribution to everyone who taught
-  // it. 11% of distributions are co-taught, so a distribution can appear under
-  // more than one instructor - that is correct here (each taught those
-  // students) but it means a shared offering must never be summed into the
-  // course-wide figure twice, which is why courseAverage is computed from
-  // gradeRows above rather than from these links.
-  const gradeLinks = instructorIds.length
-    ? await db.gradeDistributionInstructor.findMany({
-        where: { instructorId: { in: instructorIds }, distribution: { courseId } },
-        select: {
-          instructorId: true,
-          distributionId: true,
-          // The outer key is the relation to GradeDistribution; the inner
-          // `distribution` is that row's bucket JSON.
-          distribution: { select: { average: true, count: true, distribution: true } },
-        },
-      })
-    : [];
-
-  // How many instructors share each distribution - used only to flag co-teaching.
-  const sharersPerDistribution = new Map<string, number>();
-  for (const l of gradeLinks) {
-    sharersPerDistribution.set(
-      l.distributionId,
-      (sharersPerDistribution.get(l.distributionId) ?? 0) + 1,
-    );
-  }
-
-  const gradesByInstructor = new Map<string, InstructorGradeHistory>();
-  for (const instructorId of instructorIds) {
-    const mine = gradeLinks.filter(
-      (l) =>
-        l.instructorId === instructorId &&
-        l.distribution.average !== null &&
-        l.distribution.count !== null &&
-        l.distribution.count > 0,
-    );
-    if (mine.length === 0) continue;
-
-    // Same weighted-by-students average the course side uses, plus the summed
-    // buckets. `mine` is already filtered to rows with a usable average and a
-    // positive count, so `average` here is never null.
-    const agg = aggregateDistributions(
-      mine.map((l) => ({
-        average: l.distribution.average,
-        count: l.distribution.count,
-        distribution: l.distribution.distribution as Record<string, number | null> | null,
-      })),
-    );
-    gradesByInstructor.set(instructorId, {
-      average: agg.average!,
-      offerings: agg.sectionCount,
-      students: agg.studentCount,
-      distribution: agg.distribution,
-      coTaught: mine.some((l) => (sharersPerDistribution.get(l.distributionId) ?? 1) > 1),
-    });
-  }
+  const gradesByInstructor = await loadInstructorGradeHistories(courseId, instructorIds);
 
   const courseGrades = aggregateDistributions(
     gradeRows.map((g) => ({
@@ -263,4 +207,73 @@ export async function loadCourseDetail(
     prereqText: course.prereqText,
     coreqText: course.coreqText,
   };
+}
+
+/**
+ * Each instructor's grade history for ONE course, keyed by instructor id.
+ * Instructors with no graded offering of this course are simply absent.
+ * Shared by the schedule panel (loadCourseDetail) and the course page.
+ */
+export async function loadInstructorGradeHistories(
+  courseId: string,
+  instructorIds: string[],
+): Promise<Map<string, InstructorGradeHistory>> {
+  // GradeDistributionInstructor links each distribution to everyone who taught
+  // it. 11% of distributions are co-taught, so a distribution can appear under
+  // more than one instructor - that is correct here (each taught those
+  // students) but it means a shared offering must never be summed into the
+  // course-wide figure twice, which is why courseAverage is computed from
+  // its own GradeDistribution rows rather than from these links.
+  const gradeLinks = instructorIds.length
+    ? await db.gradeDistributionInstructor.findMany({
+        where: { instructorId: { in: instructorIds }, distribution: { courseId } },
+        select: {
+          instructorId: true,
+          distributionId: true,
+          // The outer key is the relation to GradeDistribution; the inner
+          // `distribution` is that row's bucket JSON.
+          distribution: { select: { average: true, count: true, distribution: true } },
+        },
+      })
+    : [];
+
+  // How many instructors share each distribution - used only to flag co-teaching.
+  const sharersPerDistribution = new Map<string, number>();
+  for (const l of gradeLinks) {
+    sharersPerDistribution.set(
+      l.distributionId,
+      (sharersPerDistribution.get(l.distributionId) ?? 0) + 1,
+    );
+  }
+
+  const gradesByInstructor = new Map<string, InstructorGradeHistory>();
+  for (const instructorId of instructorIds) {
+    const mine = gradeLinks.filter(
+      (l) =>
+        l.instructorId === instructorId &&
+        l.distribution.average !== null &&
+        l.distribution.count !== null &&
+        l.distribution.count > 0,
+    );
+    if (mine.length === 0) continue;
+
+    // Same weighted-by-students average the course side uses, plus the summed
+    // buckets. `mine` is already filtered to rows with a usable average and a
+    // positive count, so `average` here is never null.
+    const agg = aggregateDistributions(
+      mine.map((l) => ({
+        average: l.distribution.average,
+        count: l.distribution.count,
+        distribution: l.distribution.distribution as Record<string, number | null> | null,
+      })),
+    );
+    gradesByInstructor.set(instructorId, {
+      average: agg.average!,
+      offerings: agg.sectionCount,
+      students: agg.studentCount,
+      distribution: agg.distribution,
+      coTaught: mine.some((l) => (sharersPerDistribution.get(l.distributionId) ?? 1) > 1),
+    });
+  }
+  return gradesByInstructor;
 }

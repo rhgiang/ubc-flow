@@ -199,7 +199,7 @@ describe('loadCourseDetail instructor grade history', () => {
 
     expect(found.grades).not.toBeNull();
     expect(found.grades!.average).toBeCloseTo(expected, 1);
-    expect(found.grades!.offerings).toBe(rows.length);
+    expect(found.grades!.sections).toBe(rows.length);
   });
 
   it('sums an instructor distribution over their own offerings only', async () => {

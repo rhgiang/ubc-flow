@@ -24,7 +24,8 @@ export type InstructorRatingSummary = {
  */
 export type InstructorGradeHistory = {
   average: number;
-  offerings: number;
+  /** Graded SECTIONS this professor taught (not terms: one term can hold several). */
+  sections: number;
   students: number;
   /** Buckets summed across this instructor's offerings, for the course-vs-instructor chart. */
   distribution: GradeSummary['distribution'];
@@ -269,7 +270,7 @@ export async function loadInstructorGradeHistories(
     );
     gradesByInstructor.set(instructorId, {
       average: agg.average!,
-      offerings: agg.sectionCount,
+      sections: agg.sectionCount,
       students: agg.studentCount,
       distribution: agg.distribution,
       coTaught: mine.some((l) => (sharersPerDistribution.get(l.distributionId) ?? 1) > 1),

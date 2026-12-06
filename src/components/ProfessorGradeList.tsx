@@ -12,9 +12,11 @@ export type ProfessorGradeRow = {
   name: string;
   slug: string;
   grades: InstructorGradeHistory | null;
-  /** Small trailing text, e.g. which terms they teach. */
+  /** Small text after the name, e.g. which terms they teach. */
   note?: string;
 };
+
+type Sort = 'name' | 'grade';
 
 /**
  * Who teaches the course and the average grade their students got in it,
@@ -22,8 +24,8 @@ export type ProfessorGradeRow = {
  * panel.
  *
  * An average GRADE from UBC's published distributions, never framed as a
- * rating: a demanding course taught well can sit below its own mean. Rows are
- * ordered by name, not by average, so the list never reads as a ranking.
+ * rating: a demanding course taught well can sit below its own mean. A table,
+ * so the numbers line up in columns however long the names run.
  */
 export default function ProfessorGradeList({
   heading,
@@ -34,69 +36,144 @@ export default function ProfessorGradeList({
   rows: ProfessorGradeRow[];
   course: GradeCompareCourse;
 }) {
+  const [sort, setSort] = useState<Sort>('name');
   const [compare, setCompare] = useState<{ name: string; grades: InstructorGradeHistory } | null>(
     null,
   );
   if (rows.length === 0) return null;
 
-  // Professors with a record first, so the useful rows lead; names within each half.
+  // Professors with no record always sink, whichever sort is on.
   const sorted = [...rows].sort(
-    (a, b) => Number(!a.grades) - Number(!b.grades) || a.name.localeCompare(b.name),
+    (a, b) =>
+      Number(!a.grades) - Number(!b.grades) ||
+      (sort === 'grade' && a.grades && b.grades ? b.grades.average - a.grades.average : 0) ||
+      a.name.localeCompare(b.name),
   );
+  const anyCoTaught = rows.some((r) => r.grades?.coTaught);
+  const hasDelta = course.courseAverage !== null;
 
+  // A container, not a viewport, breakpoint: the schedule panel docks to a
+  // 380px column on a wide screen, and that needs the phone layout too.
   return (
-    <div>
-      <p className="text-sm font-semibold text-foreground">{heading}</p>
-      <p className="text-xs text-text-tertiary">
-        Average grade students got in this course with each professor. It is a grade, not a rating.
-      </p>
-      <ul className="mt-2 divide-y divide-border rounded-card border border-border">
-        {sorted.map((r) => (
-          <li
-            key={r.slug}
-            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2 text-sm"
-          >
-            <span className="min-w-0">
-              <Link href={`/professor/${r.slug}`} className="text-brand-accent hover:underline">
-                {r.name}
-              </Link>
-              {r.note && <span className="ml-2 text-xs text-text-tertiary">{r.note}</span>}
-            </span>
-            {r.grades ? (
-              <span
-                className="text-xs text-text-secondary"
-                title={
-                  r.grades.coTaught
-                    ? 'Some offerings were co-taught, so the figure is shared with another instructor.'
-                    : undefined
-                }
-              >
-                <span className="font-medium text-foreground">{r.grades.average.toFixed(1)}%</span> avg
-                {course.courseAverage !== null && (
+    <div className="@container">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-foreground">{heading}</p>
+          <p className="text-xs text-text-tertiary">
+            Average grade students got in this course with each professor. It is a grade, not a
+            rating.
+          </p>
+        </div>
+        <div role="group" aria-label="Sort professors" className="flex gap-1 text-xs">
+          {(
+            [
+              ['name', 'Name'],
+              ['grade', 'Highest grade'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={sort === key}
+              onClick={() => setSort(key)}
+              className={`rounded-pill border px-2.5 py-1 transition-colors ${
+                sort === key
+                  ? 'border-brand-accent text-foreground'
+                  : 'border-border text-text-secondary hover:bg-surface-muted'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Sections and Students hide when narrow; the comparison popup has both. */}
+      <div className="mt-2 overflow-x-auto rounded-card border border-border">
+        <table className="w-full text-sm tabular-nums">
+          <thead>
+            <tr className="whitespace-nowrap border-b border-border text-xs text-text-tertiary">
+              <th scope="col" className="px-3 py-1.5 text-left font-normal">
+                Professor
+              </th>
+              <th scope="col" className="px-3 py-1.5 text-right font-normal">
+                Avg grade
+              </th>
+              {hasDelta && (
+                <th scope="col" className="px-3 py-1.5 text-right font-normal">
+                  vs course
+                </th>
+              )}
+              <th scope="col" className="hidden px-3 py-1.5 text-right font-normal @md:table-cell">
+                Sections
+              </th>
+              <th scope="col" className="hidden px-3 py-1.5 text-right font-normal @md:table-cell">
+                Students
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {sorted.map((r) => (
+              <tr key={r.slug}>
+                <td className="px-3 py-2">
+                  <Link href={`/professor/${r.slug}`} className="text-brand-accent hover:underline">
+                    {r.name}
+                  </Link>
+                  {r.note && (
+                    <span className="block text-xs text-text-tertiary @md:ml-2 @md:inline">
+                      {r.note}
+                    </span>
+                  )}
+                </td>
+                {r.grades ? (
                   <>
-                    {' · '}
-                    <button
-                      type="button"
-                      onClick={() => setCompare({ name: r.name, grades: r.grades! })}
-                      className="underline decoration-dotted underline-offset-2 hover:text-brand-accent"
-                    >
-                      {formatDelta(r.grades.average, course.courseAverage)} vs course
-                    </button>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium text-foreground">
+                      {r.grades.average.toFixed(1)}%
+                      {/* Fixed-width slot so starred and plain rows align. */}
+                      <span className="inline-block w-2 text-left text-text-tertiary">
+                        {r.grades.coTaught ? '*' : ''}
+                      </span>
+                    </td>
+                    {hasDelta && (
+                      <td className="whitespace-nowrap px-3 py-2 text-right text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setCompare({ name: r.name, grades: r.grades! })}
+                          aria-label={`Compare ${r.name}'s grades with the course`}
+                          className="text-text-secondary underline decoration-dotted underline-offset-2 hover:text-brand-accent"
+                        >
+                          {formatDelta(r.grades.average, course.courseAverage!)}
+                        </button>
+                      </td>
+                    )}
+                    <td className="hidden px-3 py-2 text-right text-xs text-text-secondary @md:table-cell">
+                      {r.grades.sections}
+                    </td>
+                    <td className="hidden px-3 py-2 text-right text-xs text-text-secondary @md:table-cell">
+                      {r.grades.students}
+                    </td>
                   </>
+                ) : (
+                  // Said out loud: a blank reads as broken, when it usually
+                  // means a first-time offering for this professor.
+                  <td
+                    colSpan={hasDelta ? 4 : 3}
+                    className="px-3 py-2 text-right text-xs text-text-tertiary"
+                  >
+                    No grade history for this course
+                  </td>
                 )}
-                {' · '}
-                {r.grades.offerings} term{r.grades.offerings === 1 ? '' : 's'}, {r.grades.students}{' '}
-                student{r.grades.students === 1 ? '' : 's'}
-                {r.grades.coTaught && ' *'}
-              </span>
-            ) : (
-              // Said out loud: a blank reads as broken, when it usually means a
-              // first-time offering for this professor.
-              <span className="text-xs text-text-tertiary">No grade history for this course</span>
-            )}
-          </li>
-        ))}
-      </ul>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 text-xs text-text-tertiary">
+        {hasDelta && 'Click a vs course figure to compare the two grade distributions. '}
+        {anyCoTaught &&
+          '* Co-taught in some sections, so that average is shared with another professor.'}
+      </p>
+
       {compare && (
         <GradeComparisonOverlay
           detail={course}

@@ -154,8 +154,8 @@ export default function GradeComparisonOverlay({
               <Stat label="Average" value={pct(grades.average)} />
               <Stat label="Students" value={String(grades.students)} />
               <Stat
-                label={grades.offerings === 1 ? 'Term' : 'Terms'}
-                value={String(grades.offerings)}
+                label={grades.sections === 1 ? 'Section' : 'Sections'}
+                value={String(grades.sections)}
               />
             </div>
             <div className="mt-3">

@@ -277,13 +277,16 @@ export default async function CoursePage({ params }: { params: Promise<{ code: s
         grades: gradesByInstructor.get(si.instructorId) ?? null,
         terms: new Set<string>(),
       };
-      row.terms.add(s.term.name);
+      // "2026-27 Winter Term 1 (UBC-V)" -> "W1": every row repeats it.
+      const m = s.term.name.match(/(Winter|Summer) Term (\d)/);
+      row.terms.add(m ? `${m[1][0]}${m[2]}` : s.term.name);
       professorRows.set(si.instructorId, row);
     }
   }
   const professors: ProfessorGradeRow[] = [...professorRows.values()].map(({ terms, ...r }) => ({
     ...r,
-    note: upcomingTermNames.size > 1 ? [...terms].join(', ') : undefined,
+    // Sections run newest term first, so reversing reads W1, W2.
+    note: upcomingTermNames.size > 1 ? [...terms].reverse().join(', ') : undefined,
   }));
 
   const leadsTo = leadsToEdges.map((e) => ({

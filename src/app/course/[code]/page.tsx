@@ -195,7 +195,10 @@ async function loadCourseData(subjectCode: string, number: string) {
   };
 }
 
-const getCoursePageData = unstable_cache(loadCourseData, ['course-page'], {
+// Bump the key whenever the cached shape changes: the data cache survives a
+// deploy, so old entries would otherwise reach new code (v2: grades.offerings
+// was renamed to grades.sections, and the Sections column rendered blank).
+const getCoursePageData = unstable_cache(loadCourseData, ['course-page-v2'], {
   revalidate: 86400,
   tags: ['catalogue'],
 });

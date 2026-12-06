@@ -92,8 +92,11 @@ export default function ProfessorGradeList({
       <div className="mt-2 overflow-x-auto rounded-card border border-border">
         <table className="w-full text-sm tabular-nums">
           <thead>
-            <tr className="whitespace-nowrap border-b border-border text-xs text-text-tertiary">
-              <th scope="col" className="px-3 py-1.5 text-left font-normal">
+            {/* Headers may wrap ("Avg / grade") so on a phone the number columns
+                shrink to the numbers and names keep one line. */}
+            <tr className="border-b border-border align-bottom text-xs text-text-tertiary">
+              {/* w-full: spare width goes to names, numbers shrink to fit. */}
+              <th scope="col" className="w-full px-3 py-1.5 text-left font-normal">
                 Professor
               </th>
               <th scope="col" className="px-3 py-1.5 text-right font-normal">

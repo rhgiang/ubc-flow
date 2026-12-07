@@ -12,6 +12,7 @@ import { addSection } from '@/app/actions/schedule';
 import RatingsBox from '@/components/RatingsBox';
 import RedditButton from '@/components/RedditButton';
 import CourseScheduleIsland from '@/components/CourseScheduleIsland';
+import type { AddToScheduleAction } from '@/components/CourseScheduleBox';
 import RequirementSidebar from '@/components/RequirementSidebar';
 import CourseReviewCta from '@/components/CourseReviewCta';
 import { ViewerProvider } from '@/components/ViewerContext';
@@ -377,14 +378,17 @@ export default async function CoursePage({ params }: { params: Promise<{ code: s
   // One server action per section, closing over its id - same mechanism the
   // old inline sections table used, just built ahead of the client
   // CourseScheduleBox so the actions can be passed down as props.
-  const addToScheduleActions: Record<string, (formData: FormData) => Promise<void>> = {};
+  // Returns the Result so the row can say "Added" or show the error: before,
+  // it returned nothing and a click that worked looked like one that didn't.
+  const addToScheduleActions: Record<string, AddToScheduleAction> = {};
   for (const s of course.sections) {
     if (!isUpcomingTerm(s.term)) continue;
     const sectionId = s.id;
     addToScheduleActions[sectionId] = async function addToScheduleAction(formData: FormData) {
       'use server';
       const scheduleId = String(formData.get('scheduleId') ?? '');
-      if (scheduleId) await addSection(scheduleId, sectionId);
+      if (!scheduleId) return { ok: false, error: 'Pick a schedule first.' };
+      return addSection(scheduleId, sectionId);
     };
   }
 

@@ -1,6 +1,9 @@
 'use client';
 
-import CourseScheduleBox, { type SectionRow } from '@/components/CourseScheduleBox';
+import CourseScheduleBox, {
+  type AddToScheduleAction,
+  type SectionRow,
+} from '@/components/CourseScheduleBox';
 import { useViewer } from '@/components/ViewerContext';
 
 /**
@@ -11,7 +14,7 @@ import { useViewer } from '@/components/ViewerContext';
  */
 export default function CourseScheduleIsland(props: {
   sections: SectionRow[];
-  addToScheduleActions?: Record<string, (formData: FormData) => Promise<void>>;
+  addToScheduleActions?: Record<string, AddToScheduleAction>;
 }) {
   const viewer = useViewer();
   return (

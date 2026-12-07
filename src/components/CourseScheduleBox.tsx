@@ -21,6 +21,81 @@ export type SectionRow = {
 // column, same gating the old inline sections table used.
 export type ScheduleOption = { id: string; name: string; termId: string };
 
+export type AddToScheduleAction = (
+  formData: FormData,
+) => Promise<{ ok: true } | { ok: false; error: string }>;
+
+/**
+ * One row's "+ Add". Says what happened: the server action used to return
+ * nothing, so a section that saved looked exactly like a click that failed.
+ */
+function AddToScheduleForm({
+  action,
+  schedules,
+}: {
+  action: AddToScheduleAction;
+  schedules: ScheduleOption[];
+}) {
+  const [state, setState] = useState<
+    { kind: 'idle' } | { kind: 'busy' } | { kind: 'added'; scheduleId: string } | { kind: 'error'; error: string }
+  >({ kind: 'idle' });
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    setState({ kind: 'busy' });
+    try {
+      const result = await action(formData);
+      setState(
+        result.ok
+          ? { kind: 'added', scheduleId: String(formData.get('scheduleId')) }
+          : { kind: 'error', error: result.error },
+      );
+    } catch {
+      setState({ kind: 'error', error: 'Could not add it. Try again.' });
+    }
+  }
+
+  if (state.kind === 'added') {
+    return (
+      <span className="text-xs text-text-secondary" role="status">
+        Added ✓{' '}
+        <Link href={`/schedule/${state.scheduleId}`} className="text-brand-accent hover:underline">
+          View
+        </Link>
+      </span>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-wrap items-center gap-1">
+      {schedules.length > 1 ? (
+        <select name="scheduleId" className="rounded border border-border px-1 py-0.5 text-xs">
+          {schedules.map((sc) => (
+            <option key={sc.id} value={sc.id}>
+              {sc.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input type="hidden" name="scheduleId" value={schedules[0].id} />
+      )}
+      <button
+        type="submit"
+        disabled={state.kind === 'busy'}
+        className="inline-flex items-center text-xs text-brand-accent hover:underline disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:px-2"
+      >
+        {state.kind === 'busy' ? 'Adding…' : '+ Add'}
+      </button>
+      {state.kind === 'error' && (
+        <span role="alert" className="w-full text-xs text-danger">
+          {state.error}
+        </span>
+      )}
+    </form>
+  );
+}
+
 /**
  * Workday's registration state, in a student's words: "Closed" means the
  * section is full, so that is the word shown. Refreshed by the nightly
@@ -50,7 +125,7 @@ export default function CourseScheduleBox({
 }: {
   sections: SectionRow[];
   mySchedules?: ScheduleOption[];
-  addToScheduleActions?: Record<string, (formData: FormData) => Promise<void>>;
+  addToScheduleActions?: Record<string, AddToScheduleAction>;
 }) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -158,28 +233,7 @@ export default function CourseScheduleBox({
                           {mySchedules && (
                             <td className="px-4 py-2">
                               {matchingSchedules.length > 0 && addToSchedule ? (
-                                <form action={addToSchedule} className="flex items-center gap-1">
-                                  {matchingSchedules.length > 1 ? (
-                                    <select
-                                      name="scheduleId"
-                                      className="rounded border border-border px-1 py-0.5 text-xs"
-                                    >
-                                      {matchingSchedules.map((sc) => (
-                                        <option key={sc.id} value={sc.id}>
-                                          {sc.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  ) : (
-                                    <input type="hidden" name="scheduleId" value={matchingSchedules[0].id} />
-                                  )}
-                                  <button
-                                    type="submit"
-                                    className="inline-flex items-center text-xs text-brand-accent hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2"
-                                  >
-                                    + Add
-                                  </button>
-                                </form>
+                                <AddToScheduleForm action={addToSchedule} schedules={matchingSchedules} />
                               ) : (
                                 <Link href="/schedule" className="text-xs text-brand-accent hover:underline">
                                   Create a schedule

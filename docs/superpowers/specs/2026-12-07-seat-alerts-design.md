@@ -126,15 +126,18 @@ The user picked approach 1 (2026-12-07).
 The user asked explicitly that students never feel spammed. These limits apply on top of the Resend budget:
 
 - **One email per student per tick.** Every section that opened goes in that one email.
-- **Per-section cooldown: 60 minutes.**
-  - After a watch alerts, a reopening of the same section within 60 minutes sends nothing. During add/drop a popular section can flip between Full and Open many times an hour as seats are grabbed.
-  - The watch still records the status, so the on-site notice stays accurate.
+- **No cooldown on reopenings** (user decision, 2026-12-07). If a section fills and reopens, even within minutes, that is a real opening and the student wants to know. Each real Full-to-not-Full transition alerts.
 - **Per-student daily cap: 5 alert emails** since midnight Vancouver time. After that, alerts for the day show on the site only.
-- **Only real transitions count.** An alert needs `lastStatus = 'Closed'` followed by a not-Full status from UBC. A baseline, an unknown status, a missing section, or a failed fetch never alerts.
+- **No false alerts. This is the hard requirement.** An alert needs `lastStatus = 'Closed'` and then a status of exactly `Open` or `Waitlist` in a successful UBC response for that section's nid.
+  - These never alert: a new watch's baseline, a null or unrecognised status, a section missing from the response (cancelled or hidden), a failed or partial fetch, and a status taken from anywhere but the live response (never the weekly scrape or the cached page).
 - **Watches end on their own** when the term is no longer upcoming, so no one is emailed about a term they've finished.
 - **Every email says why it was sent** and has a one-click stop link per section.
 
-Tests must cover the cooldown, the daily cap, and that a section flipping Full, Open, Full, Open within an hour sends exactly one email.
+Tests must cover:
+
+- The daily cap.
+- Each false-alert case above, each of which must send nothing.
+- A section flipping Full, Open, Full, Open across four ticks, which must send exactly two alerts.
 
 ### What each viewer sees, on a cached page
 

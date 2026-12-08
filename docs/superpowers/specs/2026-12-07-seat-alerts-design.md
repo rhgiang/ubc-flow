@@ -121,6 +121,21 @@ The user picked approach 1 (2026-12-07).
    - Claims over budget stay undelivered and show on the site instead (below). They are not retried by email later, because a stale "seat open" email does more harm than good.
 9. A failed send leaves `deliveredAt` null. Retry on the next tick, but only within 15 minutes of the claim.
 
+### Not over-alerting (user requirement, 2026-12-07)
+
+The user asked explicitly that students never feel spammed. These limits apply on top of the Resend budget:
+
+- **One email per student per tick.** Every section that opened goes in that one email.
+- **Per-section cooldown: 60 minutes.**
+  - After a watch alerts, a reopening of the same section within 60 minutes sends nothing. During add/drop a popular section can flip between Full and Open many times an hour as seats are grabbed.
+  - The watch still records the status, so the on-site notice stays accurate.
+- **Per-student daily cap: 5 alert emails** since midnight Vancouver time. After that, alerts for the day show on the site only.
+- **Only real transitions count.** An alert needs `lastStatus = 'Closed'` followed by a not-Full status from UBC. A baseline, an unknown status, a missing section, or a failed fetch never alerts.
+- **Watches end on their own** when the term is no longer upcoming, so no one is emailed about a term they've finished.
+- **Every email says why it was sent** and has a one-click stop link per section.
+
+Tests must cover the cooldown, the daily cap, and that a section flipping Full, Open, Full, Open within an hour sends exactly one email.
+
 ### What each viewer sees, on a cached page
 
 - The course page is cached for up to 24 hours ([page.tsx](../../../src/app/course/%5Bcode%5D/page.tsx), `revalidate = 86400`). So the student's own watches load in the browser after the page arrives, the same way the page already loads per-viewer data through `ViewerProvider`.

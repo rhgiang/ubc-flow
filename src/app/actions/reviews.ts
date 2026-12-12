@@ -1,6 +1,7 @@
 'use server';
 
-import { revalidatePath, revalidateTag } from 'next/cache';
+import { revalidatePath, revalidateTag, updateTag } from 'next/cache';
+import { courseTag, EXPLORE_TAG, professorTag } from '@/lib/cache-tags';
 import { db } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { canReview } from '@/lib/gate';
@@ -125,13 +126,12 @@ export async function submitReview(
   const userId = await currentUserId();
   if (!userId) return { ok: false, error: 'Sign in to write a review.' };
 
+  // Read before the write: a professor dropped from this review loses a
+  // rating too, so their page needs refreshing as much as the new ones.
+  const before = await reviewedInstructorIds(userId, courseId);
   const result = await writeReviewForUser(userId, courseId, course, instructors);
   if (result.ok) {
-    // The course, professor and explore pages cache catalogue data under this
-    // tag; without clearing it a new review hides for up to an hour, and the
-    // path revalidation alone misses the professor pages instructor reviews
-    // also render on.
-    revalidateTag('catalogue', { expire: 0 });
+    await refreshReviewPages(courseId, [...before, ...instructors.map((i) => i.instructorId)]);
     revalidatePath(`/course/${courseCode}`);
   }
   return result;
@@ -144,12 +144,45 @@ export async function deleteReview(
   const userId = await currentUserId();
   if (!userId) return { ok: false, error: 'Sign in to manage your reviews.' };
 
+  const before = await reviewedInstructorIds(userId, courseId);
   const result = await deleteReviewForUser(userId, courseId);
   if (result.ok) {
-    revalidateTag('catalogue', { expire: 0 });
+    await refreshReviewPages(courseId, before);
     revalidatePath(`/course/${courseCode}`);
   }
   return result;
+}
+
+async function reviewedInstructorIds(userId: string, courseId: string): Promise<string[]> {
+  const rows = await db.instructorReview.findMany({
+    where: { userId, courseId },
+    select: { instructorId: true },
+  });
+  return rows.map((r) => r.instructorId);
+}
+
+/**
+ * Refreshes only the pages a review appears on: this course, the professors
+ * it rated, and Explore's stats. It used to expire the whole 'catalogue' tag,
+ * which made every cached course, professor and guidance page re-render on
+ * its next visit, about the cost of a deploy, once per review saved.
+ */
+async function refreshReviewPages(courseId: string, instructorIds: string[]): Promise<void> {
+  const [course, professors] = await Promise.all([
+    db.course.findUnique({
+      where: { id: courseId },
+      select: { number: true, subject: { select: { code: true } } },
+    }),
+    db.instructor.findMany({
+      where: { id: { in: [...new Set(instructorIds)] } },
+      select: { slug: true },
+    }),
+  ]);
+  // The reviewer reloads expecting to see their review: no stale copy here.
+  if (course?.subject.code) updateTag(courseTag(course.subject.code, course.number));
+  for (const p of professors) updateTag(professorTag(p.slug));
+  // Explore is a list of averages; a stale copy for one visit is fine.
+  revalidateTag(EXPLORE_TAG, 'max');
 }
 
 /**

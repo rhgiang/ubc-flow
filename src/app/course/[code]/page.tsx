@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { unstable_cache } from 'next/cache';
+import { courseTag } from '@/lib/cache-tags';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { db } from '@/lib/db';
@@ -37,7 +38,7 @@ const GRADE_DATA_SOURCE = 'https://github.com/DonneyF/ubc-pair-grade-data';
  * same for everyone and the nightly scrape is what changes it, while the
  * per-viewer half (votes, review rights, schedules) loads client-side via
  * ViewerProvider. A fresh review still appears immediately - review writes
- * revalidate the 'catalogue' tag the loaders here cache under. Before this
+ * update this course's own tag (src/lib/cache-tags.ts). Before this
  * the page rendered on every request: ~11,500 crawler-indexed URLs each
  * burning server CPU per hit.
  */
@@ -62,8 +63,8 @@ function activityRank(activity: string | null): number {
 
 /**
  * Everything on this page that is identical for every visitor, cached for an
- * hour under the 'catalogue' tag. Review writes call revalidateTag('catalogue')
- * so a fresh review shows up immediately rather than after the hour.
+ * day under 'catalogue' and this course's own tag. Review writes update the
+ * course tag so a fresh review shows up immediately rather than after the day.
  *
  * On a cache hit none of these queries run, which also sidesteps Neon's
  * scale-to-zero wake for the whole catalogue half of the page. Only the
@@ -198,11 +199,15 @@ async function loadCourseData(subjectCode: string, number: string) {
 
 // Bump the key whenever the cached shape changes: the data cache survives a
 // deploy, so old entries would otherwise reach new code (v2: grades.offerings
-// was renamed to grades.sections, and the Sections column rendered blank).
-const getCoursePageData = unstable_cache(loadCourseData, ['course-page-v2'], {
-  revalidate: 86400,
-  tags: ['catalogue'],
-});
+// was renamed to grades.sections, and the Sections column rendered blank; v3:
+// entries gained the per-course tag, which older ones lack).
+// Built per call because unstable_cache fixes its tags when it is created,
+// and the course's own tag is what lets a review refresh only this page.
+const getCoursePageData = (subjectCode: string, number: string) =>
+  unstable_cache(loadCourseData, ['course-page-v3'], {
+    revalidate: 86400,
+    tags: ['catalogue', courseTag(subjectCode, number)],
+  })(subjectCode, number);
 
 export async function generateMetadata({
   params,

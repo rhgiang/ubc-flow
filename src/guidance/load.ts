@@ -14,7 +14,7 @@ import { isUpcomingTerm, compareTerms, termsAfter } from "@/schedule/terms";
 
 /**
  * The campus-wide reads below are cached on the same terms as the explore and
- * course pages: a day, busted early by review writes. None of it is per-user,
+ * course pages: a day. Reviews do not touch it. None of it is per-user,
  * and before this every /guidance hit ran all four queries against Neon and
  * then the solver: the most expensive request in the app, and crawlable.
  *

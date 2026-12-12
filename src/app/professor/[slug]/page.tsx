@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { unstable_cache } from 'next/cache';
+import { professorTag } from '@/lib/cache-tags';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { db } from '@/lib/db';
@@ -20,8 +21,8 @@ const GRADE_DATA_SOURCE = 'https://github.com/DonneyF/ubc-pair-grade-data';
  * Served statically and re-rendered at most daily: everything on the page is
  * visitor-independent (per-viewer state loads client-side via ViewerProvider),
  * and the nightly scrape is the only thing that changes the data. A fresh
- * review still appears immediately - review writes revalidate the 'catalogue'
- * tag these loaders cache under. Before this the page rendered on every
+ * review still appears immediately - review writes update this professor's
+ * own tag (src/lib/cache-tags.ts). Before this the page rendered on every
  * request, which burned server CPU for each of ~4,000 crawler-indexed URLs.
  */
 export const revalidate = 86400;
@@ -38,7 +39,7 @@ const courseHref = (code: string) => `/course/${code.toLowerCase().replace(' ', 
 
 /**
  * The whole page is visitor-independent, so all of it caches under the
- * 'catalogue' tag (review writes revalidate the tag). createdAt is flattened
+ * 'catalogue' tag and the professor's own (review writes update that one). createdAt is flattened
  * to epoch ms: the cache round-trips through JSON, which would otherwise
  * silently turn Dates into strings.
  */
@@ -100,10 +101,13 @@ async function loadProfessorData(slug: string) {
   };
 }
 
-const getProfessorData = unstable_cache(loadProfessorData, ['professor-page'], {
-  revalidate: 86400,
-  tags: ['catalogue'],
-});
+// Per call for the professor's own tag, see getCoursePageData. v2: entries
+// gained that tag, which older ones lack.
+const getProfessorData = (slug: string) =>
+  unstable_cache(loadProfessorData, ['professor-page-v2'], {
+    revalidate: 86400,
+    tags: ['catalogue', professorTag(slug)],
+  })(slug);
 
 export async function generateMetadata({
   params,

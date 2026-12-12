@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { db } from '@/lib/db';
 import { listCourses, listProfessors, PAGE_SIZE, type CourseSort, type ProfessorSort } from '@/lib/explore';
 import { unstable_cache } from 'next/cache';
+import { EXPLORE_TAG } from '@/lib/cache-tags';
 import { isUpcomingTerm, compareTerms } from '@/schedule/terms';
 import ExploreSubjectSelect from '@/components/ExploreSubjectSelect';
 import ExploreSearchInput from '@/components/ExploreSearchInput';
@@ -62,16 +63,16 @@ const DEGREE_FACULTIES: [string, string][] = [
  * Nothing on this page is visitor-specific, but `searchParams` makes the
  * route itself dynamic - so the caching lives at the data layer instead.
  * Each distinct filter combination is its own cache entry (arguments are part
- * of unstable_cache's key). Tagged 'catalogue' like the course and professor
- * pages, so review writes refresh the ratings columns here too.
+ * of unstable_cache's key). The lists also carry EXPLORE_TAG, which review
+ * writes mark stale so the ratings columns catch up on the next visit.
  */
 const cachedListCourses = unstable_cache(listCourses, ['explore-courses'], {
   revalidate: 86400,
-  tags: ['catalogue'],
+  tags: ['catalogue', EXPLORE_TAG],
 });
 const cachedListProfessors = unstable_cache(listProfessors, ['explore-professors'], {
   revalidate: 86400,
-  tags: ['catalogue'],
+  tags: ['catalogue', EXPLORE_TAG],
 });
 const getExploreHeader = unstable_cache(
   async () =>

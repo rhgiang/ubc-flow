@@ -14,6 +14,9 @@ import {
 export type InstructorRatingSubmission = InstructorRatingInput & { instructorId: string };
 type ActionResult = { ok: true } | { ok: false; error: string };
 
+/** A guard on payload size only; the real limit is who taught the course. */
+const MAX_INSTRUCTORS_PER_REVIEW = 50;
+
 /**
  * The gate lives here, server-side. Hiding the form in the UI is a
  * convenience, not a control - a forged request lands in this function.
@@ -30,6 +33,27 @@ export async function writeReviewForUser(
 
   const courseCheck = validateCourseRating(course);
   if (!courseCheck.ok) return courseCheck;
+
+  // Only professors who taught a section of this course, the same set the
+  // review form offers. Without this a forged request can rate any professor
+  // in the database under this course's name.
+  if (instructors.length > MAX_INSTRUCTORS_PER_REVIEW) {
+    return { ok: false, error: 'Too many professors in one review.' };
+  }
+  const submittedIds = [...new Set(instructors.map((i) => i.instructorId))];
+  if (submittedIds.length !== instructors.length) {
+    return { ok: false, error: 'Each professor can only be rated once per review.' };
+  }
+  if (submittedIds.length > 0) {
+    const taught = await db.sectionInstructor.findMany({
+      where: { instructorId: { in: submittedIds }, section: { courseId } },
+      select: { instructorId: true },
+      distinct: ['instructorId'],
+    });
+    if (taught.length !== submittedIds.length) {
+      return { ok: false, error: 'You can only rate professors who taught this course.' };
+    }
+  }
 
   const checked: InstructorRatingSubmission[] = [];
   for (const entry of instructors) {

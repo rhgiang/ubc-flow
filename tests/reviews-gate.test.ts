@@ -9,6 +9,8 @@ let enrolledId: string;
 let strangerId: string;
 let courseId: string;
 let otherCourseId: string;
+let taughtInstructorId: string;
+let strangerInstructorId: string;
 
 beforeAll(async () => {
   process.env.SERVER_SECRET ??= 'test-secret';
@@ -17,9 +19,19 @@ beforeAll(async () => {
   enrolledId = (await db.user.create({ data: { email: ENROLLED } })).id;
   strangerId = (await db.user.create({ data: { email: STRANGER } })).id;
 
-  const courses = await db.course.findMany({ take: 2, select: { id: true } });
-  courseId = courses[0].id;
-  otherCourseId = courses[1].id;
+  // A course with a known instructor, so the instructor checks have something to accept.
+  const link = await db.sectionInstructor.findFirstOrThrow({
+    select: { instructorId: true, section: { select: { courseId: true } } },
+  });
+  courseId = link.section.courseId;
+  taughtInstructorId = link.instructorId;
+  otherCourseId = (await db.course.findFirstOrThrow({ where: { id: { not: courseId } }, select: { id: true } })).id;
+  strangerInstructorId = (
+    await db.instructor.findFirstOrThrow({
+      where: { sections: { none: { section: { courseId } } } },
+      select: { id: true },
+    })
+  ).id;
 
   const term = await db.term.findFirstOrThrow({ select: { id: true } });
   await db.enrollment.create({
@@ -73,6 +85,27 @@ describe('the review gate', () => {
     const rows = await db.courseReview.findMany({ where: { userId: enrolledId, courseId } });
     expect(rows).toHaveLength(1);
     expect(rows[0].useful).toBe(4);
+  });
+});
+
+describe('instructor ratings', () => {
+  const prof = { liked: true, clear: 3, engaging: 3, text: null };
+
+  it('accepts a professor who taught the course', async () => {
+    const r = await writeReviewForUser(enrolledId, courseId, rating, [{ ...prof, instructorId: taughtInstructorId }]);
+    expect(r.ok).toBe(true);
+  });
+
+  it('REJECTS a professor who never taught the course', async () => {
+    const r = await writeReviewForUser(enrolledId, courseId, rating, [{ ...prof, instructorId: strangerInstructorId }]);
+    expect(r.ok).toBe(false);
+    expect(await db.instructorReview.count({ where: { userId: enrolledId, instructorId: strangerInstructorId } })).toBe(0);
+  });
+
+  it('REJECTS the same professor twice in one review', async () => {
+    const entry = { ...prof, instructorId: taughtInstructorId };
+    const r = await writeReviewForUser(enrolledId, courseId, rating, [entry, entry]);
+    expect(r.ok).toBe(false);
   });
 });
 

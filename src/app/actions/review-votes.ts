@@ -22,24 +22,31 @@ export async function toggleReviewVoteFor(
 ): Promise<VoteResult> {
   // A vote on a review that does not exist would otherwise sit in the table
   // forever, counted against nothing.
-  const exists =
+  const review =
     kind === 'course'
-      ? await db.courseReview.findUnique({ where: { id: reviewId }, select: { id: true } })
-      : await db.instructorReview.findUnique({ where: { id: reviewId }, select: { id: true } });
-  if (!exists) return { ok: false, error: 'That review no longer exists.' };
+      ? await db.courseReview.findUnique({ where: { id: reviewId }, select: { userId: true } })
+      : await db.instructorReview.findUnique({ where: { id: reviewId }, select: { userId: true } });
+  if (!review) return { ok: false, error: 'That review no longer exists.' };
+  if (review.userId === userId) return { ok: false, error: 'You cannot mark your own review helpful.' };
 
   const existing = await db.reviewVote.findUnique({
     where: { userId_reviewId: { userId, reviewId } },
   });
 
+  // deleteMany/skipDuplicates rather than delete/create: a double click sends
+  // two toggles at once, and the second used to hit the unique constraint (or
+  // a row already gone) and throw.
   if (existing) {
-    await db.reviewVote.delete({ where: { id: existing.id } });
+    await db.reviewVote.deleteMany({ where: { userId, reviewId } });
   } else {
-    await db.reviewVote.create({ data: { userId, reviewId, kind } });
+    await db.reviewVote.createMany({ data: [{ userId, reviewId, kind }], skipDuplicates: true });
   }
 
-  const votes = await db.reviewVote.count({ where: { reviewId } });
-  return { ok: true, voted: !existing, votes };
+  const [votes, mine] = await Promise.all([
+    db.reviewVote.count({ where: { reviewId } }),
+    db.reviewVote.count({ where: { userId, reviewId } }),
+  ]);
+  return { ok: true, voted: mine > 0, votes };
 }
 
 export async function toggleReviewVote(reviewId: string, kind: VoteKind): Promise<VoteResult> {

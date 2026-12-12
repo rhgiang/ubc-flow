@@ -44,6 +44,21 @@ describe('toggleReviewVoteFor', () => {
     expect(await db.reviewVote.count({ where: { reviewId } })).toBe(1);
   });
 
+  it('survives a double click: two toggles at once never throw', async () => {
+    await db.reviewVote.deleteMany({ where: { reviewId } });
+    const results = await Promise.all([
+      toggleReviewVoteFor(voterId, reviewId, 'course'),
+      toggleReviewVoteFor(voterId, reviewId, 'course'),
+    ]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(await db.reviewVote.count({ where: { reviewId } })).toBeLessThanOrEqual(1);
+  });
+
+  it('refuses a vote on your own review', async () => {
+    const r = await toggleReviewVoteFor(authorId, reviewId, 'course');
+    expect(r.ok).toBe(false);
+  });
+
   it('refuses a vote on a review that does not exist', async () => {
     const r = await toggleReviewVoteFor(voterId, 'no-such-review', 'course');
     expect(r.ok).toBe(false);

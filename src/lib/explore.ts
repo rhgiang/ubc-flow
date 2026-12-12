@@ -109,19 +109,23 @@ export async function listCourses(
   const levels = filters.levels ?? [];
   const page = Math.max(1, filters.page ?? 1);
 
-  const where: Prisma.CourseWhereInput = {
-    campus: 'V',
-    ...(filters.q ? buildSearchWhere(filters.q) : {}),
-    ...(filters.subject ? { subject: { code: filters.subject } } : {}),
+  // AND, not one spread object: the search, subject and faculty filters can
+  // each set `subject`, and spreading let the last one silently replace the
+  // others (subject=CPSC plus a faculty showed the whole faculty).
+  const conditions: Prisma.CourseWhereInput[] = [
+    { campus: 'V' },
+    filters.q ? buildSearchWhere(filters.q) : {},
+    filters.subject ? { subject: { code: filters.subject } } : {},
     // A course has no degree of its own - degrees are programs. What a "BSc
     // course" actually means is one whose subject belongs to Science, so the
     // filter is by faculty and the labels name the degree it maps to.
-    ...(filters.faculty ? { subject: { faculty: filters.faculty } } : {}),
-    ...levelWhere(levels),
-    ...(filters.requirements === 'none' ? { prereqText: null } : {}),
-    ...(filters.requirements === 'has' ? { prereqText: { not: null } } : {}),
-    ...(filters.termId ? { sections: { some: { termId: filters.termId } } } : {}),
-  };
+    filters.faculty ? { subject: { faculty: filters.faculty } } : {},
+    levelWhere(levels),
+    filters.requirements === 'none' ? { prereqText: null } : {},
+    filters.requirements === 'has' ? { prereqText: { not: null } } : {},
+    filters.termId ? { sections: { some: { termId: filters.termId } } } : {},
+  ];
+  const where: Prisma.CourseWhereInput = { AND: conditions };
 
   const candidates = await db.course.findMany({
     where,

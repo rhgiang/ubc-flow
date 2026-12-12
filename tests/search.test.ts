@@ -20,4 +20,13 @@ describe('buildSearchWhere', () => {
   it('handles empty input without throwing', () => {
     expect(() => buildSearchWhere('')).not.toThrow();
   });
+  it('also searches titles for a short word that is not a subject code', () => {
+    const where = JSON.stringify(buildSearchWhere('music'));
+    expect(where).toContain('MUSIC');
+    expect(where).toContain('"contains":"music"');
+  });
+
+  it('keeps one or two letters a subject prefix only', () => {
+    expect(JSON.stringify(buildSearchWhere('cp'))).not.toContain('contains');
+  });
 });

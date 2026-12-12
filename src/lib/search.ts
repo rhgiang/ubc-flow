@@ -20,8 +20,11 @@ export function buildSearchWhere(query: string): Prisma.CourseWhereInput {
 
   // startsWith, not an exact match - a live-typed query like "c" or "cp"
   // needs to match "CPSC" before the whole code is typed.
+  // From three letters a short word is just as likely a title word: "music",
+  // "film" and "law" matched no subject code and so found nothing at all.
   if (/^[a-z]{2,5}$/i.test(q)) {
-    return { subject: { code: { startsWith: q.toUpperCase() } } };
+    const subject = { subject: { code: { startsWith: q.toUpperCase() } } };
+    return q.length < 3 ? subject : { OR: [subject, { title: { contains: q, mode: 'insensitive' } }] };
   }
 
   return { title: { contains: q, mode: 'insensitive' } };

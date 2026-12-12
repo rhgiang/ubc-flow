@@ -1,10 +1,15 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { db } from '@/lib/db';
-import { deleteAccountFor } from '@/app/actions/account';
+
+vi.mock('@vercel/blob', () => ({ del: vi.fn(async () => {}) }));
+
+const { deleteAccountFor } = await import('@/app/actions/account');
+const { del } = await import('@vercel/blob');
 
 const TARGET = 'zz-delete-target@example.com';
 const VOTER = 'zz-delete-voter@example.com';
 const BYSTANDER = 'zz-delete-bystander@example.com';
+const UPLOADER = 'zz-delete-uploader@example.com';
 
 let targetId: string;
 let voterId: string;
@@ -24,11 +29,27 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.user.deleteMany({ where: { email: { in: [TARGET, VOTER, BYSTANDER] } } });
+  await db.user.deleteMany({ where: { email: { in: [TARGET, VOTER, BYSTANDER, UPLOADER] } } });
   await db.$disconnect();
 });
 
 describe('deleteAccountFor', () => {
+  it('removes uploaded syllabus files, and keeps the account when storage refuses', async () => {
+    await db.user.deleteMany({ where: { email: UPLOADER } });
+    const uploaderId = (await db.user.create({ data: { email: UPLOADER } })).id;
+    await db.syllabus.create({
+      data: { userId: uploaderId, courseId, termId, pathname: 'syllabi/zz-delete-account.pdf' },
+    });
+
+    vi.mocked(del).mockRejectedValueOnce(new Error('blob store unreachable'));
+    expect((await deleteAccountFor(uploaderId)).ok).toBe(false);
+    expect(await db.user.count({ where: { id: uploaderId } })).toBe(1);
+
+    expect((await deleteAccountFor(uploaderId)).ok).toBe(true);
+    expect(vi.mocked(del)).toHaveBeenLastCalledWith(['syllabi/zz-delete-account.pdf']);
+    expect(await db.user.count({ where: { id: uploaderId } })).toBe(0);
+  });
+
   it('removes the account and every table with data tied to it', async () => {
     await db.savedSchedule.create({ data: { userId: targetId, termId, name: 'Plan' } });
     await db.enrollment.create({

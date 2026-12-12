@@ -21,6 +21,22 @@ type Result = { ok: true } | { ok: false; error: string };
  * Cleared explicitly first, inside the same transaction.
  */
 export async function deleteAccountFor(userId: string): Promise<Result> {
+  // Uploaded syllabus PDFs live in Blob storage, which no cascade reaches.
+  // Files first, rows second, same order as removing one course: if storage
+  // refuses, nothing is deleted, rather than leaving private files behind an
+  // account that says it is gone.
+  const files = await db.syllabus.findMany({
+    where: { userId, pathname: { not: null } },
+    select: { pathname: true },
+  });
+  if (files.length > 0) {
+    try {
+      await del(files.map((f) => f.pathname!));
+    } catch {
+      return { ok: false, error: 'Could not delete your uploaded files. Try again in a moment.' };
+    }
+  }
+
   await db.$transaction(async (tx) => {
     const [courseReviews, instructorReviews] = await Promise.all([
       tx.courseReview.findMany({ where: { userId }, select: { id: true } }),

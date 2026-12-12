@@ -140,7 +140,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
           { key: 'name', label: 'Course name' },
           { key: 'ratings', label: 'Ratings' },
           { key: 'useful', label: 'Useful' },
-          { key: 'difficulty', label: 'Easy' },
+          { key: 'easy', label: 'Easy' },
           { key: 'liked', label: 'Liked' },
         ]
       : [
@@ -395,7 +395,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
                           {r.useful !== null ? `${r.useful.toFixed(1)}/5` : '—'}
                         </td>
                         <td className="px-4 py-3 text-text-secondary">
-                          {r.difficulty !== null ? `${r.difficulty.toFixed(1)}/5` : '—'}
+                          {r.easy !== null ? `${r.easy.toFixed(1)}/5` : '—'}
                         </td>
                         <td className="px-4 py-3 text-text-secondary">
                           {r.likedPercent !== null ? `${r.likedPercent}%` : '—'}
@@ -439,7 +439,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
                       <p className="mt-1.5 text-xs tabular-nums text-text-tertiary">
                         {r.reviewCount} {r.reviewCount === 1 ? 'review' : 'reviews'}
                         {r.useful !== null && ` · Useful ${r.useful.toFixed(1)}/5`}
-                        {r.difficulty !== null && ` · Easy ${r.difficulty.toFixed(1)}/5`}
+                        {r.easy !== null && ` · Easy ${r.easy.toFixed(1)}/5`}
                         {r.likedPercent !== null && ` · ${r.likedPercent}% liked`}
                       </p>
                     </div>

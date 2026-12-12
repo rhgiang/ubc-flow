@@ -13,7 +13,7 @@ export const PAGE_SIZE = 30;
  */
 const MIN_RATINGS_FOR_SORT = 3;
 
-export type CourseSort = 'ratings' | 'code' | 'name' | 'useful' | 'difficulty' | 'liked';
+export type CourseSort = 'ratings' | 'code' | 'name' | 'useful' | 'easy' | 'liked';
 export type ProfessorSort = 'ratings' | 'name' | 'clear' | 'engaging' | 'liked';
 
 export type CourseFilters = {
@@ -33,7 +33,8 @@ export type CourseRow = {
   title: string;
   reviewCount: number;
   useful: number | null; // 1-5 display scale, matches the course page
-  difficulty: number | null;
+  /** 1-5, higher is easier: the inverse of the difficulty reviews record. */
+  easy: number | null;
   likedPercent: number | null;
 };
 
@@ -47,7 +48,7 @@ function levelWhere(levels: number[]): Prisma.CourseWhereInput {
   return { OR: clauses };
 }
 
-type CourseStat = { count: number; useful: number | null; difficulty: number | null; likedPercent: number | null };
+type CourseStat = { count: number; useful: number | null; easy: number | null; likedPercent: number | null };
 
 /**
  * Course averages: 0-4 stored, shown as 1-5 (same convention as the course
@@ -85,7 +86,9 @@ async function courseStats(courseIds: string[]): Promise<Map<string, CourseStat>
     map.set(row.courseId, {
       count: row._count._all,
       useful: row._avg.useful !== null ? row._avg.useful + 1 : null,
-      difficulty: row._avg.difficulty !== null ? row._avg.difficulty + 1 : null,
+      // Stored 0-4, hardest = 4. Shown as 1-5 with 5 the easiest, so the
+      // Easy column's label, number and sort all point the same way.
+      easy: row._avg.difficulty !== null ? 5 - row._avg.difficulty : null,
       likedPercent: liked && liked.total > 0 ? Math.round((liked.yes / liked.total) * 100) : null,
     });
   }
@@ -134,7 +137,7 @@ export async function listCourses(
   const sorted = [...candidates].sort((a, b) => {
     if (sort === 'name') return a.title.localeCompare(b.title);
     if (sort === 'code') return codeCmp(a, b);
-    if (sort === 'useful' || sort === 'difficulty' || sort === 'liked') {
+    if (sort === 'useful' || sort === 'easy' || sort === 'liked') {
       const aRated = (stats.get(a.id)?.count ?? 0) >= MIN_RATINGS_FOR_SORT;
       const bRated = (stats.get(b.id)?.count ?? 0) >= MIN_RATINGS_FOR_SORT;
       if (aRated !== bRated) return aRated ? -1 : 1;
@@ -163,7 +166,7 @@ export async function listCourses(
         title: c.title,
         reviewCount: s?.count ?? 0,
         useful: s?.useful ?? null,
-        difficulty: s?.difficulty ?? null,
+        easy: s?.easy ?? null,
         likedPercent: s?.likedPercent ?? null,
       };
     }),

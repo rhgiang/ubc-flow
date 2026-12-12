@@ -29,8 +29,17 @@ describe('buildIcs', () => {
     expect(ics).toContain('SUMMARY:CPSC 221 Lecture');
   });
 
-  it('recurs weekly on the right day, bounded by the real end date', () => {
-    expect(ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270212T235959Z');
+  it('recurs weekly on the right day, bounded by the end of the last day in Vancouver', () => {
+    expect(ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270213T075959Z');
+  });
+
+  it('keeps a final class that starts in the evening on the last day', () => {
+    // Fri Dec 4 2026, 17:00 Vancouver is 01:00Z on Dec 5: must be before UNTIL.
+    const lab = buildIcs('x', [
+      { ...event, day: 'Fri', startTime: '17:00', endTime: '18:00', endDate: new Date('2026-12-04T00:00:00Z') },
+    ]);
+    const until = lab.match(/UNTIL=(\d{8})T(\d{6})Z/)!;
+    expect(`${until[1]}T${until[2]}`.localeCompare('20261205T010000')).toBeGreaterThan(0);
   });
 
   it('starts on the first matching weekday on or after the start date', () => {
@@ -77,6 +86,12 @@ describe('meetingEvents', () => {
     expect(events.map((e) => e.day)).toEqual(['Mon', 'Wed', 'Fri']);
     expect(new Set(events.map((e) => e.uid)).size).toBe(3);
     expect(events[0].title).toBe('CPSC 210 Lecture (201)');
+  });
+
+  it('keeps the same uids when a re-upload recreates the row', () => {
+    const before = meetingEvents('CPSC 210', meeting).map((e) => e.uid);
+    const after = meetingEvents('CPSC 210', { ...meeting, id: 'a-brand-new-row-id' }).map((e) => e.uid);
+    expect(after).toEqual(before);
   });
 
   it('leaves out the parts Workday did not give', () => {

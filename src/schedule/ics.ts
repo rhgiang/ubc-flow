@@ -35,6 +35,10 @@ export type MeetingLike = {
  * One meeting row fans out to one event per weekday it meets: a Mon/Wed/Fri
  * lecture is three weekly recurrences, not one. The uid carries the day, or
  * the three would collide and calendars would keep only the last.
+ *
+ * The uid is built from what the meeting IS, never a row id: a re-upload
+ * recreates every row, and a calendar app that sees new uids deletes and
+ * re-adds every class, taking the student's own alerts and notes with them.
  */
 export function meetingEvents(courseLabel: string, m: MeetingLike): IcsEvent[] {
   const title = [courseLabel, m.activity, m.sectionCode && `(${m.sectionCode})`]
@@ -42,7 +46,7 @@ export function meetingEvents(courseLabel: string, m: MeetingLike): IcsEvent[] {
     .join(' ');
   const location = [m.building, m.room].filter(Boolean).join(' ') || null;
   return m.days.map((day) => ({
-    uid: `${m.id}-${day}`,
+    uid: stableUid(courseLabel, m.sectionCode ?? m.activity, day, m.startTime, m.startDate),
     title,
     day,
     startTime: m.startTime,
@@ -70,6 +74,16 @@ function escapeText(value: string): string {
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A uid from stable parts, safe for the UID property (no spaces). */
+export function stableUid(...parts: (string | Date | null | undefined)[]): string {
+  return parts
+    .map((p) => (p instanceof Date ? dateStamp(p) : (p ?? '')))
+    .join('-')
+    .replace(/\s+/g, '');
 }
 
 function dateStamp(d: Date): string {
@@ -135,7 +149,11 @@ export function buildIcs(calendarName: string, events: IcsEvent[]): string {
       `DTSTAMP:${dateStamp(new Date())}T000000Z`,
       `DTSTART;TZID=${TZID}:${start}`,
       `DTEND;TZID=${TZID}:${end}`,
-      `RRULE:FREQ=WEEKLY;BYDAY=${ICS_DAY[dayIndex]};UNTIL=${dateStamp(e.endDate)}T235959Z`,
+      // UNTIL is UTC. 23:59Z on the last day is 3:59pm in Vancouver, which
+      // dropped every final class starting at 4pm or later. 07:59:59Z the next
+      // day is the end of the last day in Vancouver in PST, and an hour past
+      // midnight in PDT, when no class starts.
+      `RRULE:FREQ=WEEKLY;BYDAY=${ICS_DAY[dayIndex]};UNTIL=${dateStamp(new Date(e.endDate.getTime() + DAY_MS))}T075959Z`,
       `SUMMARY:${escapeText(e.title)}`,
       // Phones offer directions from this field, so it is worth more here than
       // anywhere else on the site. Absent rather than empty when unknown.

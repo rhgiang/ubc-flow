@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { icsFilename, icsResponse, type IcsEvent } from '@/schedule/ics';
+import { icsFilename, icsResponse, stableUid, type IcsEvent } from '@/schedule/ics';
 
 // The whole value of this feature is that a subscribed calendar sees current
 // state. Any caching here silently reintroduces the staleness every existing
@@ -59,7 +59,8 @@ export async function GET(
 
     for (const m of section.meetingTimes) {
       events.push({
-        uid: `${section.id}-${m.id}`,
+        // Not m.id: the weekly scrape recreates every MeetingTime row.
+        uid: stableUid(section.id, m.day, m.startTime, m.startDate),
         title: `${title} (${section.sectionCode})`,
         day: m.day,
         startTime: m.startTime,

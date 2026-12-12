@@ -52,6 +52,10 @@ export type ImportResult = {
   boundStudent: boolean;
 };
 
+function toDate(iso: string | null): Date | null {
+  return iso ? new Date(iso) : null;
+}
+
 export async function importExport(
   userId: string,
   parsed: ParsedExport,
@@ -219,8 +223,11 @@ export async function importExport(
           startTime: row.meetingStartTime,
           endTime: row.meetingEndTime,
           instructor: row.instructor,
-          startDate: row.sectionStartDate ? new Date(row.sectionStartDate) : null,
-          endDate: row.sectionEndDate ? new Date(row.sectionEndDate) : null,
+          // The pattern's own dates first: a section that changes room or time
+          // mid-term is two patterns, and stamping the section's full span on
+          // both put two overlapping classes on every week of the feed.
+          startDate: toDate(row.startDate ?? row.sectionStartDate),
+          endDate: toDate(row.meetingEndDate ?? row.sectionEndDate),
         },
       });
     }

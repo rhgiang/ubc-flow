@@ -13,7 +13,7 @@ import type { SyllabusListItem } from '@/components/SyllabusList';
 import { examRowsForUser, syllabusExamRowsForUser, hiddenExamRowsForUser } from '@/schedule/exam-queries';
 import { mergeExams, examCoverage, courseLabel } from '@/schedule/exams';
 import { toSavedAssessmentRow } from '@/syllabus/schema';
-import { isPlannableTerm, isUpcomingTerm, getCurrentAndNextTerm } from '@/schedule/terms';
+import { compareTerms, defaultPlanningTerm, isPlannableTerm, isUpcomingTerm, getCurrentAndNextTerm } from '@/schedule/terms';
 
 function courseHref(subjectCode: string, number: string): string {
   return `/course/${`${subjectCode} ${number}`.toLowerCase().replace(/\s+/g, '-')}`;
@@ -147,7 +147,7 @@ export default async function SchedulePage({
   const shareByTerm = new Map(enrollmentShares.map((s) => [s.termId, s.token]));
 
   const termById = new Map(terms.map((t) => [t.id, t]));
-  const plannableTerms = terms.filter(isPlannableTerm);
+  const plannableTerms = terms.filter(isPlannableTerm).sort(compareTerms);
 
   // Course-section labels for every schedule, batched in two queries rather
   // than N+1 - schedule.sections is a raw-FK join table (see above), and
@@ -279,7 +279,11 @@ export default async function SchedulePage({
     <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6">
       <div className="sky-hero flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold sm:text-3xl text-foreground">My Schedules</h1>
-        <CreateScheduleModal terms={plannableTerms} loggedIn={userId !== undefined} />
+        <CreateScheduleModal
+          terms={plannableTerms}
+          defaultTermId={defaultPlanningTerm(plannableTerms)?.id ?? ''}
+          loggedIn={userId !== undefined}
+        />
       </div>
 
       {/* Tabs and their contents sit on one solid panel - term headings and

@@ -17,8 +17,7 @@ function ordinal(t: TermLike): number {
  * Jan-Apr = Winter T2 (of the academic year that started the previous Sept),
  * May-Aug = Summer, Sep-Dec = Winter T1.
  */
-function currentOrdinal(): number {
-  const now = new Date();
+function currentOrdinal(now = new Date()): number {
   const month = now.getMonth() + 1;
   if (month <= 4) return (now.getFullYear() - 1) * 10 + 2;
   if (month <= 8) return now.getFullYear() * 10 + 0;
@@ -64,6 +63,46 @@ export function getCurrentAndNextTerm<T extends TermLike>(
   const currentIndex = sorted.findIndex((t) => ordinal(t) >= now);
   if (currentIndex === -1) return { current: null, next: null };
   return { current: sorted[currentIndex], next: sorted[currentIndex + 1] ?? null };
+}
+
+/**
+ * The `count` terms that follow `last` in order (Summer, W1, W2, Summer...),
+ * named the way UBC names them. Continues from whatever session the latest
+ * real term is, so a published Summer neither repeats nor pushes the next
+ * Winter session a year out.
+ */
+export function termsAfter(last: TermLike, count: number): { key: string; name: string }[] {
+  let year = last.year;
+  let phase = ordinal(last) - year * 10;
+  const out: { key: string; name: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    phase += 1;
+    if (phase > 2) {
+      phase = 0;
+      year += 1;
+    }
+    const winter = `${year}-${String(year + 1).slice(2)} Winter Term`;
+    out.push(
+      phase === 0
+        ? { key: `${year}S`, name: `${year} Summer Session` }
+        : { key: `${year}W${phase}`, name: `${winter} ${phase}` },
+    );
+  }
+  return out;
+}
+
+const PLANNING_LEAD_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The term a student opening the builder is most likely planning: the one
+ * running a month from now. In December that is Winter T2, not the W1 about
+ * to end, and never a Summer term just because it sorts first. Falls back to
+ * the latest term when every term is earlier than that.
+ */
+export function defaultPlanningTerm<T extends TermLike>(terms: T[], now = new Date()): T | null {
+  const sorted = [...terms].sort(compareTerms);
+  const target = currentOrdinal(new Date(now.getTime() + PLANNING_LEAD_MS));
+  return sorted.find((t) => ordinal(t) >= target) ?? sorted.at(-1) ?? null;
 }
 
 /** The calendar window a term's dates fall in, as YYYY-MM-DD. Compared as

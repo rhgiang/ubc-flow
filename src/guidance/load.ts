@@ -5,7 +5,7 @@ import type { CourseRef } from "@/guidance/rules";
 import type { Completion } from "@/guidance/progress";
 import { type PlanTerm, tightenNotes } from "@/guidance/solver";
 import type { Requirement } from "@/prereqs/parse";
-import { isUpcomingTerm, compareTerms } from "@/schedule/terms";
+import { isUpcomingTerm, compareTerms, termsAfter } from "@/schedule/terms";
 
 /**
  * Everything the guidance engine needs out of the database, in its own shapes.
@@ -162,35 +162,20 @@ export async function loadTerms(years = 7): Promise<PlanTerm[]> {
       available: true,
     }));
 
-  // Continue from the last real Winter session we know about.
-  const lastYear = Math.max(
-    ...terms.map((t) => t.year),
-    new Date().getFullYear(),
-  );
-  const projected: PlanTerm[] = [];
-  for (let i = 0; i < years; i++) {
-    const start = lastYear + i;
-    projected.push(
-      {
-        id: `p-${start}S`,
-        name: `${start + 1} Summer Session`,
-        available: true,
-        projected: true,
-      },
-      {
-        id: `p-${start + 1}W1`,
-        name: `${start + 1}-${String(start + 2).slice(2)} Winter Term 1`,
-        available: true,
-        projected: true,
-      },
-      {
-        id: `p-${start + 1}W2`,
-        name: `${start + 1}-${String(start + 2).slice(2)} Winter Term 2`,
-        available: true,
-        projected: true,
-      },
-    );
-  }
+  // Continue right after the latest real term, whatever session it is. With
+  // no terms at all, start after the current academic year's Winter T2.
+  const fallbackYear = new Date().getFullYear() - 1;
+  const last = [...terms].sort(compareTerms).at(-1) ?? {
+    year: fallbackYear,
+    session: "W",
+    termNumber: 2,
+  };
+  const projected: PlanTerm[] = termsAfter(last, years * 3).map((t) => ({
+    id: `p-${t.key}`,
+    name: t.name,
+    available: true,
+    projected: true,
+  }));
   return [...real, ...projected];
 }
 

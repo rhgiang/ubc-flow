@@ -1,7 +1,7 @@
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import ScheduleBuilder from '@/components/ScheduleBuilder';
-import { isPlannableTerm } from '@/schedule/terms';
+import { compareTerms, defaultPlanningTerm, isPlannableTerm } from '@/schedule/terms';
 import { listSwitchableSchedules } from '@/schedule/switcher';
 
 export default async function NewSchedulePage({
@@ -36,14 +36,15 @@ export default async function NewSchedulePage({
   ]);
   // This page renders for signed-out visitors too, who have nothing to switch to.
   const schedules = await listSwitchableSchedules(session?.user?.id, terms);
+  const plannable = terms.filter(isPlannableTerm).sort(compareTerms);
 
   return (
     <ScheduleBuilder
       mode={{ kind: 'draft' }}
       initialName={name}
-      initialTermId={termId}
+      initialTermId={termId || (defaultPlanningTerm(plannable)?.id ?? '')}
       initialSections={[]}
-      terms={terms.filter(isPlannableTerm)}
+      terms={plannable}
       schedules={schedules}
       openImport={importFlag === '1'}
       loadPendingImport={fromImport === '1'}

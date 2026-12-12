@@ -2,7 +2,7 @@ import { redirect, notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import ScheduleBuilder from '@/components/ScheduleBuilder';
-import { isPlannableTerm } from '@/schedule/terms';
+import { compareTerms, isPlannableTerm } from '@/schedule/terms';
 import { listSwitchableSchedules } from '@/schedule/switcher';
 import { toSectionHit, sectionHitInclude, type SectionHit } from '@/lib/search';
 import { applySectionLocations } from '@/schedule/locations';
@@ -49,7 +49,7 @@ export default async function SchedulePlannerPage({
   });
   // An existing schedule keeps its own term in the list even if it has since
   // passed - otherwise the select would silently switch it to another term.
-  const plannable = terms.filter(isPlannableTerm);
+  const plannable = terms.filter(isPlannableTerm).sort(compareTerms);
   const termOptions = plannable.some((t) => t.id === schedule.termId)
     ? plannable
     : [...terms.filter((t) => t.id === schedule.termId), ...plannable];

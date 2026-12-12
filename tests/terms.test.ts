@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { getCurrentAndNextTerm, isUpcomingTerm, isPlannableTerm, compareTerms } from '@/schedule/terms';
+import { getCurrentAndNextTerm, isUpcomingTerm, isPlannableTerm, compareTerms, defaultPlanningTerm, termsAfter } from '@/schedule/terms';
 
 const TERMS = [
   { id: 'w1-25', year: 2025, session: 'W', termNumber: 1 },
@@ -109,5 +109,39 @@ describe('isPlannableTerm', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2027-01-15'));
     expect(isPlannableTerm({ year: 2025, session: 'W', termNumber: 2 })).toBe(false);
+  });
+});
+
+describe('defaultPlanningTerm', () => {
+  const withSummer27 = [...TERMS, { id: 's-27', year: 2027, session: 'S', termNumber: null }];
+
+  it('picks Winter T2 in December, not the ending W1 or a Summer that sorts first', () => {
+    expect(defaultPlanningTerm(withSummer27, new Date(2026, 11, 11))?.id).toBe('w2-26');
+  });
+
+  it('keeps the running term early in it', () => {
+    expect(defaultPlanningTerm(withSummer27, new Date(2026, 8, 5))?.id).toBe('w1-26');
+  });
+
+  it('falls back to the latest term when every term is earlier', () => {
+    expect(defaultPlanningTerm(TERMS, new Date(2030, 0, 1))?.id).toBe('w2-26');
+  });
+});
+
+describe('termsAfter', () => {
+  it('continues from a published Summer straight into the next Winter session', () => {
+    expect(termsAfter({ year: 2027, session: 'S', termNumber: null }, 4).map((t) => t.name)).toEqual([
+      '2027-28 Winter Term 1',
+      '2027-28 Winter Term 2',
+      '2028 Summer Session',
+      '2028-29 Winter Term 1',
+    ]);
+  });
+
+  it('continues from Winter T2 into that summer', () => {
+    expect(termsAfter({ year: 2026, session: 'W', termNumber: 2 }, 2).map((t) => t.key)).toEqual([
+      '2027S',
+      '2027W1',
+    ]);
   });
 });

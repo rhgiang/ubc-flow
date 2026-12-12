@@ -11,9 +11,12 @@ type Term = { id: string; name: string };
 
 export default function CreateScheduleModal({
   terms,
+  defaultTermId,
   loggedIn,
 }: {
   terms: Term[];
+  /** Picked on the server (defaultPlanningTerm), so the client never reads the clock. */
+  defaultTermId: string;
   /** Signed-out visitors can browse /schedule, but starting either flow
    *  below requires an account - so both buttons prompt sign-in first. */
   loggedIn: boolean;
@@ -21,7 +24,7 @@ export default function CreateScheduleModal({
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [name, setName] = useState('');
-  const [termId, setTermId] = useState(terms[0]?.id ?? '');
+  const [termId, setTermId] = useState(defaultTermId);
   const router = useRouter();
   const { open: openAuth } = useAuthOverlay();
 

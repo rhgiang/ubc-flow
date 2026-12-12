@@ -49,9 +49,15 @@ export default async function ReviewPage({
     where: { userId_courseId: { userId: session.user.id, courseId: course.id } },
   });
 
-  const existingInstructors = await db.instructorReview.findMany({
-    where: { userId: session.user.id, courseId: course.id },
-  });
+  // Only professors in the list above can be submitted (the action rejects
+  // anyone who never taught this course), and only they get a checkbox, so a
+  // selection outside it would be invisible and block every save.
+  const taught = new Set(instructors.map((i) => i.id));
+  const existingInstructors = (
+    await db.instructorReview.findMany({
+      where: { userId: session.user.id, courseId: course.id },
+    })
+  ).filter((r) => taught.has(r.instructorId));
 
   return (
     <ReviewForm
@@ -60,7 +66,7 @@ export default async function ReviewPage({
       courseLabel={`${course.subject.code} ${course.number}`}
       courseTitle={course.title}
       instructors={instructors.map((i) => ({ id: i.id, name: i.name }))}
-      preselectInstructorId={preselectInstructor ?? null}
+      preselectInstructorId={preselectInstructor && taught.has(preselectInstructor) ? preselectInstructor : null}
       existing={
         existing && {
           liked: existing.liked,

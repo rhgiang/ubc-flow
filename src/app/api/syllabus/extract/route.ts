@@ -104,7 +104,11 @@ export async function POST(req: Request) {
     _sum: { extractionCount: true },
     where: { extractionWindowStart: { gte: windowCutoff } },
   });
+  // A refusal below never reads the opened blob: close it, or the download
+  // holds a connection until garbage collection.
+  const closeBlob = () => blob?.stream?.cancel().catch(() => {});
   if ((siteToday._sum.extractionCount ?? 0) >= SITE_EXTRACTIONS_PER_DAY) {
+    closeBlob();
     return NextResponse.json(
       { error: 'Syllabus reading is busy today. Your file is saved; try again tomorrow.' },
       { status: 429 },
@@ -128,6 +132,7 @@ export async function POST(req: Request) {
         data: { extractionCount: { increment: 1 } },
       });
   if (capUpdate.count === 0) {
+    closeBlob();
     return NextResponse.json(
       {
         error: `You've hit today's limit of ${EXTRACTIONS_PER_DAY} syllabus extractions. `

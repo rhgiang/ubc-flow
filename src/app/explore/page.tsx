@@ -88,6 +88,8 @@ const getExploreHeader = unstable_cache(
 
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
+  // The Easy column was once keyed 'difficulty'; keep old links sorting by it.
+  if (sp.sort === 'difficulty') sp.sort = 'easy';
   const tab: Tab = sp.tab === 'professors' ? 'professors' : 'courses';
   const q = sp.q?.trim() ?? '';
   const levels = (sp.level ?? '')

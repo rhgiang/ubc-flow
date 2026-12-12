@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath, revalidateTag, updateTag } from 'next/cache';
-import { courseTag, EXPLORE_TAG, professorTag } from '@/lib/cache-tags';
+import { revalidatePath } from 'next/cache';
+import { refreshReviewPages } from '@/lib/cache-tags';
 import { db } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { canReview } from '@/lib/gate';
@@ -131,7 +131,7 @@ export async function submitReview(
   const before = await reviewedInstructorIds(userId, courseId);
   const result = await writeReviewForUser(userId, courseId, course, instructors);
   if (result.ok) {
-    await refreshReviewPages(courseId, [...before, ...instructors.map((i) => i.instructorId)]);
+    await refreshReviewPages([courseId], [...before, ...instructors.map((i) => i.instructorId)]);
     revalidatePath(`/course/${courseCode}`);
   }
   return result;
@@ -147,7 +147,7 @@ export async function deleteReview(
   const before = await reviewedInstructorIds(userId, courseId);
   const result = await deleteReviewForUser(userId, courseId);
   if (result.ok) {
-    await refreshReviewPages(courseId, before);
+    await refreshReviewPages([courseId], before);
     revalidatePath(`/course/${courseCode}`);
   }
   return result;
@@ -159,30 +159,6 @@ async function reviewedInstructorIds(userId: string, courseId: string): Promise<
     select: { instructorId: true },
   });
   return rows.map((r) => r.instructorId);
-}
-
-/**
- * Refreshes only the pages a review appears on: this course, the professors
- * it rated, and Explore's stats. It used to expire the whole 'catalogue' tag,
- * which made every cached course, professor and guidance page re-render on
- * its next visit, about the cost of a deploy, once per review saved.
- */
-async function refreshReviewPages(courseId: string, instructorIds: string[]): Promise<void> {
-  const [course, professors] = await Promise.all([
-    db.course.findUnique({
-      where: { id: courseId },
-      select: { number: true, subject: { select: { code: true } } },
-    }),
-    db.instructor.findMany({
-      where: { id: { in: [...new Set(instructorIds)] } },
-      select: { slug: true },
-    }),
-  ]);
-  // The reviewer reloads expecting to see their review: no stale copy here.
-  if (course?.subject.code) updateTag(courseTag(course.subject.code, course.number));
-  for (const p of professors) updateTag(professorTag(p.slug));
-  // Explore is a list of averages; a stale copy for one visit is fine.
-  revalidateTag(EXPLORE_TAG, 'max');
 }
 
 /**

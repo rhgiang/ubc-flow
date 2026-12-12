@@ -60,7 +60,7 @@ export async function GET(
     for (const m of section.meetingTimes) {
       events.push({
         // Not m.id: the weekly scrape recreates every MeetingTime row.
-        uid: stableUid(section.id, m.day, m.startTime, m.startDate),
+        uid: stableUid(section.id, m.day, m.startTime, m.endTime, m.startDate),
         title: `${title} (${section.sectionCode})`,
         day: m.day,
         startTime: m.startTime,

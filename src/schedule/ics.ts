@@ -46,7 +46,7 @@ export function meetingEvents(courseLabel: string, m: MeetingLike): IcsEvent[] {
     .join(' ');
   const location = [m.building, m.room].filter(Boolean).join(' ') || null;
   return m.days.map((day) => ({
-    uid: stableUid(courseLabel, m.sectionCode ?? m.activity, day, m.startTime, m.startDate),
+    uid: stableUid(courseLabel, m.sectionCode ?? m.activity, day, m.startTime, m.endTime, m.startDate),
     title,
     day,
     startTime: m.startTime,

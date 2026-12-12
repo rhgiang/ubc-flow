@@ -71,6 +71,16 @@ export function getCurrentAndNextTerm<T extends TermLike>(
  * real term is, so a published Summer neither repeats nor pushes the next
  * Winter session a year out.
  */
+/** The term that ended most recently, by the same month mapping as currentOrdinal. */
+export function previousTerm(now = new Date()): TermLike {
+  const cur = currentOrdinal(now);
+  const year = Math.floor(cur / 10);
+  const phase = cur % 10;
+  if (phase === 0) return { year: year - 1, session: 'W', termNumber: 2 };
+  if (phase === 1) return { year, session: 'S', termNumber: null };
+  return { year, session: 'W', termNumber: 1 };
+}
+
 export function termsAfter(last: TermLike, count: number): { key: string; name: string }[] {
   let year = last.year;
   let phase = ordinal(last) - year * 10;

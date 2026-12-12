@@ -103,6 +103,18 @@ async function courseStats(courseIds: string[]): Promise<Map<string, CourseStat>
  * (not before) is what makes "page 2" continue the same ordering rather than
  * re-sorting each page in isolation.
  */
+/**
+ * Explore's search: the shared code search, plus a title match from three
+ * characters so a short word like "music" or "film" finds courses. Kept out of
+ * buildSearchWhere, which the planner sidebar also uses and where "math" must
+ * stay MATH sections only.
+ */
+export function exploreSearchWhere(query: string): Prisma.CourseWhereInput {
+  const q = query.trim();
+  if (q.length < 3) return buildSearchWhere(q);
+  return { OR: [buildSearchWhere(q), { title: { contains: q, mode: 'insensitive' } }] };
+}
+
 export async function listCourses(
   filters: CourseFilters,
 ): Promise<{ rows: CourseRow[]; total: number }> {
@@ -114,7 +126,7 @@ export async function listCourses(
   // others (subject=CPSC plus a faculty showed the whole faculty).
   const conditions: Prisma.CourseWhereInput[] = [
     { campus: 'V' },
-    filters.q ? buildSearchWhere(filters.q) : {},
+    filters.q ? exploreSearchWhere(filters.q) : {},
     filters.subject ? { subject: { code: filters.subject } } : {},
     // A course has no degree of its own - degrees are programs. What a "BSc
     // course" actually means is one whose subject belongs to Science, so the

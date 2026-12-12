@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { getCurrentAndNextTerm, isUpcomingTerm, isPlannableTerm, compareTerms, defaultPlanningTerm, termsAfter } from '@/schedule/terms';
+import { getCurrentAndNextTerm, isUpcomingTerm, isPlannableTerm, compareTerms, defaultPlanningTerm, termsAfter, previousTerm } from '@/schedule/terms';
 
 const TERMS = [
   { id: 'w1-25', year: 2025, session: 'W', termNumber: 1 },
@@ -143,5 +143,13 @@ describe('termsAfter', () => {
       '2027S',
       '2027W1',
     ]);
+  });
+});
+
+describe('previousTerm', () => {
+  it('is the term that just ended, so projections never start in the past', () => {
+    expect(previousTerm(new Date(2026, 11, 11))).toEqual({ year: 2026, session: 'S', termNumber: null });
+    expect(previousTerm(new Date(2027, 1, 1))).toEqual({ year: 2026, session: 'W', termNumber: 1 });
+    expect(previousTerm(new Date(2027, 5, 1))).toEqual({ year: 2026, session: 'W', termNumber: 2 });
   });
 });

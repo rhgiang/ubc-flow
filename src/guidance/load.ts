@@ -5,7 +5,7 @@ import type { CourseRef } from "@/guidance/rules";
 import type { Completion } from "@/guidance/progress";
 import { type PlanTerm, tightenNotes } from "@/guidance/solver";
 import type { Requirement } from "@/prereqs/parse";
-import { isUpcomingTerm, compareTerms, termsAfter } from "@/schedule/terms";
+import { isUpcomingTerm, compareTerms, termsAfter, previousTerm } from "@/schedule/terms";
 
 /**
  * Everything the guidance engine needs out of the database, in its own shapes.
@@ -162,14 +162,12 @@ export async function loadTerms(years = 7): Promise<PlanTerm[]> {
       available: true,
     }));
 
-  // Continue right after the latest real term, whatever session it is. With
-  // no terms at all, start after the current academic year's Winter T2.
-  const fallbackYear = new Date().getFullYear() - 1;
-  const last = [...terms].sort(compareTerms).at(-1) ?? {
-    year: fallbackYear,
-    session: "W",
-    termNumber: 2,
-  };
+  // Continue right after the latest real term, whatever session it is, but
+  // never from the past: with an empty or stale term table, projecting from
+  // the newest row would offer terms that are already over.
+  const newest = [...terms].sort(compareTerms).at(-1);
+  const floor = previousTerm();
+  const last = newest && compareTerms(newest, floor) > 0 ? newest : floor;
   const projected: PlanTerm[] = termsAfter(last, years * 3).map((t) => ({
     id: `p-${t.key}`,
     name: t.name,

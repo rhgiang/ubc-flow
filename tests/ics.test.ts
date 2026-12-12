@@ -94,6 +94,12 @@ describe('meetingEvents', () => {
     expect(after).toEqual(before);
   });
 
+  it('keeps two patterns that differ only in end time apart', () => {
+    const short = meetingEvents('CPSC 210', { ...meeting, endTime: '10:00' })[0].uid;
+    const long = meetingEvents('CPSC 210', { ...meeting, endTime: '11:00' })[0].uid;
+    expect(short).not.toBe(long);
+  });
+
   it('leaves out the parts Workday did not give', () => {
     const [event] = meetingEvents('CPSC 210', {
       ...meeting,

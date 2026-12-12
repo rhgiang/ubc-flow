@@ -4,6 +4,7 @@ import { del } from '@vercel/blob';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { refreshReviewPages } from '@/lib/cache-tags';
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -62,7 +63,20 @@ export async function deleteAccount(): Promise<Result> {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return { ok: false, error: 'Sign in to delete your account.' };
-  return deleteAccountFor(userId);
+  // Read before the cascade removes them: their pages are cached for a day
+  // and would keep showing the deleted reviews until then.
+  const [courses, instructors] = await Promise.all([
+    db.courseReview.findMany({ where: { userId }, select: { courseId: true } }),
+    db.instructorReview.findMany({ where: { userId }, select: { courseId: true, instructorId: true } }),
+  ]);
+  const result = await deleteAccountFor(userId);
+  if (result.ok && (courses.length > 0 || instructors.length > 0)) {
+    await refreshReviewPages(
+      [...courses, ...instructors].map((r) => r.courseId),
+      instructors.map((r) => r.instructorId),
+    );
+  }
+  return result;
 }
 
 /**

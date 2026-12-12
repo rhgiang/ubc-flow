@@ -23,6 +23,11 @@ export const maxDuration = 300;
 // e.g. 8 calls at t+23:59 and 8 more at t+24:01 is possible - bounded, and
 // not worth a real sliding window for an abuse guard.
 const EXTRACTIONS_PER_DAY = 8;
+// The per-account cap alone multiplies with accounts, and accounts are cheap.
+// This bounds the whole site's paid calls per rolling day.
+// ponytail: summed from the per-user counters rather than its own row, so
+// concurrent requests can overshoot by a few; a counter row if that matters.
+const SITE_EXTRACTIONS_PER_DAY = 150;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function POST(req: Request) {
@@ -95,6 +100,16 @@ export async function POST(req: Request) {
   // updateManys (window-expired vs. not) rather than one read + one write.
   const now = new Date();
   const windowCutoff = new Date(now.getTime() - DAY_MS);
+  const siteToday = await db.user.aggregate({
+    _sum: { extractionCount: true },
+    where: { extractionWindowStart: { gte: windowCutoff } },
+  });
+  if ((siteToday._sum.extractionCount ?? 0) >= SITE_EXTRACTIONS_PER_DAY) {
+    return NextResponse.json(
+      { error: 'Syllabus reading is busy today. Your file is saved; try again tomorrow.' },
+      { status: 429 },
+    );
+  }
   const user = await db.user.findUnique({
     where: { id: userId },
     select: { extractionWindowStart: true },

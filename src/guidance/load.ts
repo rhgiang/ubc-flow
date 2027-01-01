@@ -5,7 +5,7 @@ import type { CourseRef } from "@/guidance/rules";
 import type { Completion } from "@/guidance/progress";
 import { type PlanTerm, tightenNotes } from "@/guidance/solver";
 import type { Requirement } from "@/prereqs/parse";
-import { isUpcomingTerm, compareTerms, termsAfter, previousTerm } from "@/schedule/terms";
+import { buildPlanTerms, type TermRow } from "@/guidance/plan-terms";
 
 /**
  * Everything the guidance engine needs out of the database, in its own shapes.
@@ -63,14 +63,19 @@ const cachedSectionTerms = unstable_cache(
 );
 
 const cachedTermRows = unstable_cache(
-  () =>
-    db.term.findMany({
+  async (): Promise<TermRow[]> => {
+    const rows = await db.term.findMany({
       where: { campus: "V" },
-      // Only what the ordinal helpers and the labels read. Term also carries
-      // two DateTime columns, and a Date does not survive the JSON round trip.
-      select: { id: true, name: true, year: true, session: true, termNumber: true },
-    }),
-  ["guidance-terms"],
+      // Only what buildPlanTerms reads. Term also carries two DateTime
+      // columns, and a Date does not survive the JSON round trip.
+      select: {
+        id: true, name: true, year: true, session: true, termNumber: true,
+        _count: { select: { sections: true } },
+      },
+    });
+    return rows.map(({ _count, ...t }) => ({ ...t, sections: _count.sections }));
+  },
+  ["guidance-terms-v2"],
   CATALOGUE_CACHE,
 );
 
@@ -135,46 +140,18 @@ export async function loadOfferings(
 }
 
 /**
- * Placeable terms, in order: the real upcoming ones, then projected terms to
- * cover the rest of a degree.
+ * Placeable terms, in order, from the one running now.
  *
- * UBC publishes sections about a year ahead - the database holds five terms
- * total. A degree takes four years, so without projection the roadmap stops
- * partway through second year and reports the remaining two-thirds of the
- * program as unplaceable, which is what it did before this existed.
+ * UBC publishes sections about a year ahead and a degree takes four, so most of
+ * these are projected. Without projection the roadmap stops partway through
+ * second year and reports the rest of the program as unplaceable.
  */
-// Seven years of projection, not five. Five covers a four-year degree at any
-// sensible load, but not a 158-credit B.A.Sc. at 12 credits a term: that needs
-// thirteen WINTER terms and five years of projection only yields twelve, so
-// the plan reported the last of Civil as unplaceable when the real limit was
-// how far ahead we had bothered to look. Projected terms cost nothing - the
-// solver stops as soon as the degree is done.
+// Seven years, not five. Five covers a four-year degree at any sensible load,
+// but not a 158-credit B.A.Sc. at 12 credits a term, which needs thirteen
+// Winter terms. Projected terms cost nothing - the solver stops as soon as the
+// degree is done.
 export async function loadTerms(years = 7): Promise<PlanTerm[]> {
-  const terms = await cachedTermRows();
-  const real = terms
-    .filter(isUpcomingTerm)
-    .sort(compareTerms)
-    .map((t) => ({
-      id: t.id,
-      name: t.name.replace(" (UBC-V)", ""),
-      // Always true today. Co-op work terms are the reason this is data:
-      // marking a term unavailable must not require touching the solver.
-      available: true,
-    }));
-
-  // Continue right after the latest real term, whatever session it is, but
-  // never from the past: with an empty or stale term table, projecting from
-  // the newest row would offer terms that are already over.
-  const newest = [...terms].sort(compareTerms).at(-1);
-  const floor = previousTerm();
-  const last = newest && compareTerms(newest, floor) > 0 ? newest : floor;
-  const projected: PlanTerm[] = termsAfter(last, years * 3).map((t) => ({
-    id: `p-${t.key}`,
-    name: t.name,
-    available: true,
-    projected: true,
-  }));
-  return [...real, ...projected];
+  return buildPlanTerms(await cachedTermRows(), years);
 }
 
 /**

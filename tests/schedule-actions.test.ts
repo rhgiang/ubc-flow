@@ -1,3 +1,4 @@
+import { isPlannableTerm } from '@/schedule/terms';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { db } from '@/lib/db';
 import {
@@ -27,7 +28,12 @@ beforeAll(async () => {
   ownerId = (await db.user.create({ data: { email: OWNER } })).id;
   strangerId = (await db.user.create({ data: { email: STRANGER } })).id;
 
-  const section = await db.section.findFirstOrThrow({ select: { id: true, termId: true } });
+  // A term that can still be planned: a finished one is refused.
+  const planIn = (await db.term.findMany({ where: { sections: { some: {} } } })).filter((t) => isPlannableTerm(t));
+  const section = await db.section.findFirstOrThrow({
+    where: { termId: { in: planIn.map((t) => t.id) } },
+    select: { id: true, termId: true },
+  });
   sectionId = section.id;
   termId = section.termId;
 

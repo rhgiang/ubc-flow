@@ -20,6 +20,8 @@ export type PlanTerm = {
    * stopping halfway through second year.
    */
   projected?: boolean;
+  /** The catalogue terms this one stands for: both halves of a summer. */
+  offeringIds?: string[];
 };
 
 export type Prefs = {
@@ -527,6 +529,12 @@ const SLOT_CREDITS = 3;
 const SUMMER_TERM_CREDITS = (term: PlanTerm, load: number) =>
   /summer/i.test(term.name) ? Math.min(load, 6) : load;
 
+/** A projected term permits everything, and so does a course with no sections. */
+export function isOfferedIn(term: PlanTerm, when: Set<string> | undefined): boolean {
+  if (term.projected || !when || when.size === 0) return true;
+  return (term.offeringIds ?? [term.id]).some((id) => when.has(id));
+}
+
 export function solve(input: SolverInput): Plan {
   const { prefs } = input;
   const placeable = input.terms.filter(
@@ -836,9 +844,7 @@ export function solve(input: SolverInput): Plan {
         // projected term has no section data, and treating "unknown" as
         // "not offered" would stop the plan at the catalogue's horizon.
         const offered = bundle.every((c) => {
-          if (term.projected) return true;
-          const when = input.offerings.get(c.id);
-          return !when || when.size === 0 || when.has(term.id);
+          return isOfferedIn(term, input.offerings.get(c.id));
         });
         if (!offered) continue;
 

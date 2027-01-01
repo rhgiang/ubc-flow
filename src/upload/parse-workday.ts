@@ -249,7 +249,10 @@ export function inferTerm(
 
   if (month >= 9) return { year, session: 'W', termNumber: 1 };
   if (month <= 4) return { year: year - 1, session: 'W', termNumber: 2 };
-  return { year, session: 'S', termNumber: null };
+  // From 2027 UBC runs summer as Term 1 (May-June) and Term 2 (July-August).
+  // A course spanning both is filed under the half it starts in.
+  const termNumber = year < 2027 ? null : month >= 7 ? 2 : 1;
+  return { year, session: 'S', termNumber };
 }
 
 // Real exports carry a banner/title row (e.g. "Transfer Credit from Coursework")

@@ -61,7 +61,7 @@ jobs:
           # This database dumps to tens of megabytes. Anything tiny means the
           # dump failed in a way that still produced a file.
           [ "$(stat -c%s "$OUT")" -gt 1000000 ] || { echo "Backup suspiciously small." >&2; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: db-backup-${{ github.run_id }}
           path: ubcflow-*.sql.gz.enc

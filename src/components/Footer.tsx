@@ -102,7 +102,7 @@ export default function Footer() {
         </a>
       </nav>
       <p className="mt-5 text-xs">
-        © 2026 UBC Flow ·{' '}
+        © 2026–{new Date().getFullYear()} UBC Flow ·{' '}
         <span className="whitespace-nowrap">Built by a student, not affiliated with UBC</span>
       </p>
     </footer>

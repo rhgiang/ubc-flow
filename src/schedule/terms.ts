@@ -24,9 +24,14 @@ function currentOrdinal(now = new Date()): number {
   return now.getFullYear() * 10 + 1;
 }
 
+/** Summer Term 1 ends in June, while the Summer phase of `ordinal` runs to August. */
+function isOverSummerHalf(t: TermLike, now = new Date()): boolean {
+  return t.session === 'S' && t.termNumber === 1 && t.year === now.getFullYear() && now.getMonth() >= 6;
+}
+
 /** Term hasn't started (by the same coarse month-based "now" as currentOrdinal) - used to split saved schedules into Upcoming vs Past tabs, and by CourseScheduleBox to show only current/upcoming terms. */
 export function isUpcomingTerm<T extends TermLike>(term: T): boolean {
-  return ordinal(term) >= currentOrdinal();
+  return ordinal(term) >= currentOrdinal() && !isOverSummerHalf(term);
 }
 
 /**
@@ -47,7 +52,7 @@ export function isPlannableTerm<T extends TermLike>(term: T): boolean {
  * than by `year` alone - which interleaves the two Winter terms wrongly.
  */
 export function compareTerms(a: TermLike, b: TermLike): number {
-  return ordinal(a) - ordinal(b);
+  return ordinal(a) - ordinal(b) || (a.termNumber ?? 0) - (b.termNumber ?? 0);
 }
 
 /**
@@ -58,9 +63,8 @@ export function compareTerms(a: TermLike, b: TermLike): number {
 export function getCurrentAndNextTerm<T extends TermLike>(
   terms: T[],
 ): { current: T | null; next: T | null } {
-  const sorted = [...terms].sort((a, b) => ordinal(a) - ordinal(b));
-  const now = currentOrdinal();
-  const currentIndex = sorted.findIndex((t) => ordinal(t) >= now);
+  const sorted = [...terms].sort(compareTerms);
+  const currentIndex = sorted.findIndex(isUpcomingTerm);
   if (currentIndex === -1) return { current: null, next: null };
   return { current: sorted[currentIndex], next: sorted[currentIndex + 1] ?? null };
 }

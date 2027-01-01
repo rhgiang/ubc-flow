@@ -1,3 +1,4 @@
+import { isUpcomingTerm } from '@/schedule/terms';
 import { db } from '@/lib/db';
 import { sectionPages } from '@/scrape/fetch-json';
 import {
@@ -115,6 +116,18 @@ export async function upsertSections(rows: RawSection[], termId: string): Promis
   return written;
 }
 
+/**
+ * A finished term's timetable no longer changes, and re-reading four of them
+ * was most of a run that kept hitting GitHub's six-hour limit. One with nothing
+ * loaded is still fetched, so a fresh database gets its history.
+ */
+export function needsScrape(
+  term: { year: number; session: string; termNumber: number | null },
+  loadedSections: number,
+): boolean {
+  return loadedSections === 0 || isUpcomingTerm(term);
+}
+
 export async function scrapeSections() {
   const now = new Date().getFullYear();
   const terms = await db.term.findMany({
@@ -123,6 +136,12 @@ export async function scrapeSections() {
   });
 
   for (const term of terms) {
+    const previous = await db.section.count({ where: { termId: term.id } });
+    if (!needsScrape(term, previous)) {
+      console.log(`${term.name}: finished, skipping`);
+      continue;
+    }
+
     let rows: RawSection[];
     try {
       rows = await fetchSectionsForTerm(term.ubcPeriodId);
@@ -137,7 +156,6 @@ export async function scrapeSections() {
       continue;
     }
 
-    const previous = await db.section.count({ where: { termId: term.id } });
     if (previous > 0 && usable.length < previous * MIN_RETAINED_FRACTION) {
       console.error(
         `ABORT ${term.name}: parsed ${usable.length} sections vs ${previous} previously. ` +

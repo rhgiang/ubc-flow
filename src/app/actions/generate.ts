@@ -238,8 +238,13 @@ export async function plannedCoursesForTerm(
 
   const [catalogue, allTerms] = await Promise.all([loadCatalogue([...subjects]), loadTerms()]);
   const terms = applyCoop(fromFirstWinter(allTerms), coop);
+  // The builder passes a catalogue id, which a planner term may carry only in
+  // `offeringIds`: half a summer, or a term not yet published.
+  const covers = (t: { id: string; offeringIds?: string[] }) =>
+    t.id === termId || (t.offeringIds?.includes(termId) ?? false);
+  const here = allTerms.find(covers);
   const work = workTermIds(allTerms, coop);
-  if (work.has(termId)) {
+  if (here && work.has(here.id)) {
     return { courses: [], slots: [], planned: false, workTerm: true };
   }
 
@@ -283,12 +288,12 @@ export async function plannedCoursesForTerm(
     the intake work for everyone else, which is nearly everyone.
   */
   const years = degreeYears(terms);
-  const targetSlot = slotOf(allTerms.find((t) => t.id === termId)?.name ?? '');
+  const targetSlot = slotOf(here?.name ?? '');
   const wantYear = Math.max(1, Math.min(8, answers.year));
   const byYear = plan.terms.find(
     (t) => years.get(t.term.id) === wantYear && slotOf(t.term.name) === targetSlot,
   );
-  const byCalendar = plan.terms.find((t) => t.term.id === termId);
+  const byCalendar = plan.terms.find((t) => covers(t.term));
   // An uploaded record beats the year answer, and by a lot: the solver has
   // already subtracted everything they finished, so its first terms ARE their
   // next ones. Letting "3rd year" win there would have handed a third-year
